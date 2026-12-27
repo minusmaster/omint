@@ -1,0 +1,19 @@
+#!/bin/bash
+# Premier démarrage de la session Omarchy (ISO) : réglages génériques et applets en français.
+# Lancé par ~/.config/hypr-omarchy/autostart.lua ; ne fait rien aux démarrages suivants.
+state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
+log=$state/iso-firstlogin.log
+mkdir -p "$state"
+if [[ ! -e $state/iso-firstlogin-done ]]; then
+  sleep 10   # laisse le shell Quickshell démarrer avant de le relancer
+  {
+    /opt/omarchy/perso/installer.sh --appliquer &&
+      python3 /opt/omarchy/perso/applets-fr.py &&
+      omarchy-restart-shell
+  } >"$log" 2>&1 && touch "$state/iso-firstlogin-done"
+fi
+if grep -qw boot=casper /proc/cmdline; then
+  notify-send -u critical "Omint (session live)" \
+    "Pour installer : ouvrez le lanceur (Super + Espace) et tapez « Install Omint »."
+fi
+exit 0

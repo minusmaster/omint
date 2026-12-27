@@ -1,0 +1,34 @@
+--- a/bin/omarchy-refresh-config
++++ b/bin/omarchy-refresh-config
+@@ -10,14 +10,29 @@
+   Usage: $0 [config_file]
+ 
+   Must provide a file path relative to .config to be refreshed.
+-  To copy $OMARCHY_PATH/config/hypr/hyprland.lua to ~/.config/hypr/hyprland.lua:
++  To copy $OMARCHY_PATH/config/hypr/hyprland.lua to ~/.config/hypr-omarchy/hyprland.lua (omarchy-mint):
+ 
+     $0 hypr/hyprland.lua
+ USAGE
+   exit 1
+ fi
+ 
+-user_config_file="${HOME}/.config/$config_file"
++# omarchy-mint : seules les configurations propres à la session Omarchy peuvent
++# être (ré)écrites. hypr/* va dans ~/.config/hypr-omarchy (jamais ~/.config/hypr,
++# qui appartient à la session Hyprland classique) ; tout le reste est refusé pour
++# ne pas toucher aux configurations partagées (kitty, btop, git, chromium…).
++case "$config_file" in
++  hypr/*) user_config_file="${HOME}/.config/hypr-omarchy/${config_file#hypr/}" ;;
++  omarchy/* | foot/*) user_config_file="${HOME}/.config/$config_file" ;;
++  *)
++    echo "omarchy-mint : $config_file n'est pas une configuration propre à la session Omarchy ; rien n'est modifié." >&2
++    exit 1
++    ;;
++esac
++if [[ $config_file == *..* ]]; then
++  echo "omarchy-mint : chemin refusé : $config_file" >&2
++  exit 1
++fi
+ default_config_file="$OMARCHY_PATH/config/$config_file"
+ backup_config_file="$user_config_file.bak.$(date +%s)"
+ 

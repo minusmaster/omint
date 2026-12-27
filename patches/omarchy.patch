@@ -1,0 +1,40 @@
+--- a/bin/omarchy
++++ b/overlay/bin/omarchy
+@@ -2,7 +2,20 @@
+ 
+ set -o pipefail
+ 
+-OMARCHY_BIN_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
++# omarchy-mint : ce répartiteur est installé dans /opt/omarchy/bin (couche Mint).
++# Les commandes sont énumérées dans l'upstream ($OMARCHY_PATH/bin) ; à l'exécution,
++# la version Mint du même nom est préférée si elle existe (voir omm_prefer_overlay).
++OMM_OVERLAY_BIN_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
++OMARCHY_BIN_DIR="${OMARCHY_PATH:?omarchy-mint : OMARCHY_PATH doit être défini par la session Omarchy}/bin"
++
++omm_prefer_overlay() {
++  local candidate="$OMM_OVERLAY_BIN_DIR/${1##*/}"
++  if [[ $OMM_OVERLAY_BIN_DIR != "$OMARCHY_BIN_DIR" && -x $candidate ]]; then
++    printf '%s\n' "$candidate"
++  else
++    printf '%s\n' "$1"
++  fi
++}
+ METADATA_SCAN_LIMIT=80
+ 
+ COMMAND_KEYS=()
+@@ -988,6 +1001,7 @@
+       fi
+     fi
+ 
++    binary_path=$(omm_prefer_overlay "$binary_path")
+     exec "$binary_path" "${remaining[@]}"
+   fi
+ 
+@@ -1042,6 +1056,7 @@
+       return 0
+     fi
+ 
++    binary_path=$(omm_prefer_overlay "$binary_path")
+     exec "$binary_path" "${remaining[@]}"
+   fi
+ 

@@ -1,0 +1,11 @@
+--- a/bin/omarchy-hyprland-monitor-scaling
++++ b/overlay/bin/omarchy-hyprland-monitor-scaling
+@@ -92,7 +92,7 @@
+   # GTK only honors integer GDK_SCALE values, so persist the nearest whole
+   # factor even when the monitor scale itself is fractional.
+   local new_gdk_scale="$(awk -v scale="$new_scale" 'BEGIN { printf "%d", int(scale + 0.5) }')"
+-  local monitor_lua="$HOME/.config/hypr/monitors.lua"
++  local monitor_lua="$HOME/.config/hypr-omarchy/monitors.lua"
+ 
+   hyprctl eval "hl.monitor({ output = \"$active_monitor\", mode = \"${width}x${height}@${refresh_rate}\", position = \"auto\", scale = $new_scale })" >/dev/null
+   audit_scale_change "$requested" "$active_monitor" "$current_scale" "$new_scale"

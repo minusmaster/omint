@@ -1,0 +1,21 @@
+--- a/bin/omarchy-launch-spotify
++++ b/bin/omarchy-launch-spotify
+@@ -1,6 +1,11 @@
+ #!/bin/bash
+ 
+ # omarchy:summary=Launch Spotify or start its installer when missing.
++#
++# omarchy-mint — remplace bin/omarchy-launch-spotify d'Omarchy v4.0.4. Sans Spotify,
++# l'original ouvre son installateur Arch (inutilisable sous Linux Mint) ; ici, le
++# raccourci « Music » (SUPER+SHIFT+M) ouvre alors le lecteur de musique de Mint,
++# Rhythmbox (ou lui redonne le focus). Spotify installé : comportement d'origine.
+ 
+ set -e
+ 
+@@ -11,5 +16,5 @@
+ elif [[ -x /usr/bin/spotify ]]; then
+   exec setsid uwsm-app -- /usr/bin/spotify
+ else
+-  exec omarchy-launch-floating-terminal-with-presentation omarchy-install-service-spotify
++  exec omarchy-launch-or-focus rhythmbox "uwsm-app -- rhythmbox"
+ fi

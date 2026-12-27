@@ -1,0 +1,10 @@
+#!/bin/bash
+# omarchy:summary=Writing app (omarchy-mint: Xed)
+# omarchy:hidden=true
+#
+# omarchy-mint — « omawrite » (éditeur d'écriture d'Omarchy, absent de Linux Mint) est
+# appelé par le raccourci SUPER+SHIFT+W (default/hypr/bindings/applications.lua). La
+# couche Mint le fait pointer vers l'éditeur de texte de Mint, Xed.
+# Présent seulement dans /opt/omarchy/bin (PATH de la session Omarchy).
+
+exec setsid uwsm-app -- xed "$@"

@@ -1,0 +1,4 @@
+#!/bin/bash
+# Faux systemd-run (test-launchers.sh) : ignore les options et exécute la commande.
+while (($#)) && [[ $1 == -* ]]; do shift; done
+exec "$@"

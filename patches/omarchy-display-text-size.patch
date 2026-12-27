@@ -1,0 +1,71 @@
+--- a/bin/omarchy-display-text-size
++++ b/overlay/bin/omarchy-display-text-size
+@@ -118,7 +118,8 @@
+ }
+ 
+ set_factor() {
+-  gsettings set "$GKEY_SCHEMA" "$GKEY_NAME" "$1" 2>/dev/null || true
++  # omarchy-mint : text-scaling-factor GNOME/GTK non modifié (partagé avec Cinnamon).
++  return 0
+ }
+ 
+ # ---- terminal font point size ----
+@@ -136,25 +137,9 @@
+ set_terminal_size() {
+   local pt="$1"
+ 
+-  if [[ -f ~/.config/alacritty/alacritty.toml ]]; then
+-    sed -i -E "s/^size[[:space:]]*=.*/size = $pt/" ~/.config/alacritty/alacritty.toml
+-  fi
+-
+-  if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
+-    mkdir -p ~/.config/kitty
+-    if grep -qE '^[[:space:]]*font_size[[:space:]]+' ~/.config/kitty/kitty.conf 2>/dev/null; then
+-      sed --follow-symlinks -i -E "s/^[[:space:]]*font_size[[:space:]]+.*/font_size $pt.0/" ~/.config/kitty/kitty.conf
+-    else
+-      printf '\nfont_size %s.0\n' "$pt" >>~/.config/kitty/kitty.conf
+-    fi
+-    pkill -USR1 kitty 2>/dev/null || true
+-  fi
+-
+-  if [[ -f ~/.config/ghostty/config ]]; then
+-    sed -i -E "s/^font-size = .*/font-size = $pt/" ~/.config/ghostty/config
+-    pkill -SIGUSR2 ghostty 2>/dev/null || true
+-  fi
+-
++  # omarchy-mint : alacritty, kitty et ghostty ne sont pas modifiés (leurs
++  # configurations sont partagées avec la session Hyprland classique) ; seul foot,
++  # terminal de la session Omarchy, suit la taille du texte.
+   if [[ -f ~/.config/foot/foot.ini ]]; then
+     sed -i -E "s/(:size=)[0-9.]+/\1$pt/" ~/.config/foot/foot.ini
+     # Foot has no config-reload signal, so a running instance keeps its startup
+@@ -178,18 +163,9 @@
+ 
+ # Report the current terminal point size from whichever config we find first.
+ term_current_pt() {
+-  if [[ -f ~/.config/ghostty/config ]]; then
+-    grep -oP '^font-size = \K[0-9.]+' ~/.config/ghostty/config | head -1
+-  elif [[ -f ~/.config/alacritty/alacritty.toml ]]; then
+-    grep -oP '^size[[:space:]]*=[[:space:]]*\K[0-9.]+' ~/.config/alacritty/alacritty.toml | head -1
+-  elif [[ -f ~/.config/kitty/kitty.conf ]]; then
+-    local pt
+-    pt=$(grep -oP '^[[:space:]]*font_size[[:space:]]+\K[0-9.]+' ~/.config/kitty/kitty.conf | tail -1)
+-    echo "${pt:-$TERM_DEFAULT_PT}"
+-  elif [[ -f ~/.config/foot/foot.ini ]]; then
++  # omarchy-mint : seul foot (terminal de la session Omarchy) est consulté.
++  if [[ -f ~/.config/foot/foot.ini ]]; then
+     grep -oP ':size=\K[0-9.]+' ~/.config/foot/foot.ini | head -1
+-  elif omarchy-cmd-present kitty; then
+-    echo "$TERM_DEFAULT_PT"
+   fi
+ }
+ 
+@@ -209,7 +185,7 @@
+     ;;
+   reset | default)
+     reset_base_size
+-    gsettings reset "$GKEY_SCHEMA" "$GKEY_NAME" 2>/dev/null || true
++    # omarchy-mint : pas de gsettings reset (partagé avec Cinnamon).
+     set_terminal_size "$TERM_DEFAULT_PT"
+     exit 0
+     ;;

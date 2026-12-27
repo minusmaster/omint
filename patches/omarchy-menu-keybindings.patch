@@ -1,0 +1,209 @@
+--- a/bin/omarchy-menu-keybindings
++++ b/overlay/bin/omarchy-menu-keybindings
+@@ -220,7 +220,7 @@
+   end,
+ })
+ 
+-local config = os.getenv("HOME") .. "/.config/hypr/hyprland.lua"
++local config = os.getenv("HOME") .. "/.config/hypr-omarchy/hyprland.lua"
+ local file = io.open(config, "r")
+ 
+ if file then
+@@ -481,7 +481,176 @@
+   fi
+ }
+ 
+-output_binding_records() {
++# omarchy-mint : libellés en français, appliqués après le cache (qui reste en anglais).
++# Seul le texte affiché (champ 1) change ; un libellé inconnu reste tel quel.
++translate_records() {
++  awk '
++    BEGIN {
++      FS = OFS = "\t"
++      while ((getline line < "/dev/fd/3") > 0) { split(line, p, "|"); fr[p[1]] = p[2] }
++    }
++    function tr_label(d,   n, v, s) {
++      if (d in fr) return fr[d]
++      n = split(d, v, " "); s = v[n]
++      if (d ~ /^Bar panel [0-9]+$/) return "Panneau de la barre " s
++      if (d ~ /^Switch to workspace [0-9]+$/) return "Aller à l\047espace de travail " s
++      if (d ~ /^Switch to group window [0-9]+$/) return "Aller à la fenêtre " s " du groupe"
++      if (d ~ /^Move window to workspace [0-9]+$/) return "Envoyer la fenêtre à l\047espace " s
++      if (d ~ /^Move window silently to workspace [0-9]+$/) return "Envoyer la fenêtre à l\047espace " s " sans la suivre"
++      if (d ~ /^Move window to group on /) return "Ajouter au groupe " dir[s]
++      if (d ~ /^Move workspace to .* monitor$/) return "Déplacer l\047espace vers l\047écran " dir[v[4]]
++      if (d ~ /^(Expand|Shrink) window /) {
++        return (v[1] == "Expand" ? "Agrandir" : "Réduire") " la fenêtre " dir[v[3]] \
++          (d ~ /a little$/ ? " (un peu)" : d ~ /a lot$/ ? " (beaucoup)" : "")
++      }
++      return d
++    }
++    {
++      if (!ready) {
++        split("left=à gauche|right=à droite|up=en haut|down=en bas|top=en haut|bottom=en bas", a, "|")
++        for (i in a) { split(a[i], kv, "="); dir[kv[1]] = kv[2] }
++        ready = 1
++      }
++      i = index($1, "→ ")
++      if (i) { head = substr($1, 1, i + length("→ ") - 1); $1 = head tr_label(substr($1, i + length("→ "))) }
++      print
++    }
++  ' 3<<'FR'
++Activity|Activité
++Apps menu|Menu des applications
++Background switcher|Choix du fond d'écran
++Brightness down|Baisser la luminosité
++Brightness down precise|Baisser la luminosité (fin)
++Brightness maximum|Luminosité maximale
++Brightness minimum|Luminosité minimale
++Brightness up|Augmenter la luminosité
++Brightness up precise|Augmenter la luminosité (fin)
++Browser|Navigateur
++Browser (private)|Navigateur (privé)
++Calculator|Calculatrice
++Calendar|Calendrier
++Capture menu|Menu de capture
++Clear reminders|Effacer les rappels
++Clipboard manager|Historique du presse-papiers
++Close all windows|Fermer toutes les fenêtres
++Close window|Fermer la fenêtre
++Color picker|Pipette à couleurs
++Copy URL from Web App|Copier l'adresse de l'application web
++Disable touchpad|Désactiver le pavé tactile
++Dismiss all notifications|Fermer toutes les notifications
++Dismiss last notification|Fermer la dernière notification
++Display|Affichage
++Download Video from Web App|Télécharger la vidéo de l'application web
++Editor|Éditeur
++Eject media|Éjecter le média
++Email|Courriel
++Emojis|Émojis
++Enable touchpad|Activer le pavé tactile
++Extract text (OCR) from screenshot|Extraire le texte (OCR) d'une capture
++File manager|Gestionnaire de fichiers
++File manager (cwd)|Gestionnaire de fichiers (dossier courant)
++Focus on above window|Aller à la fenêtre du dessus
++Focus on below window|Aller à la fenêtre du dessous
++Focus on left window|Aller à la fenêtre de gauche
++Focus on right window|Aller à la fenêtre de droite
++Focus on next monitor|Aller à l'écran suivant
++Focus on previous monitor|Aller à l'écran précédent
++Focus on next window|Aller à la fenêtre suivante
++Focus on previous window|Aller à la fenêtre précédente
++Former workspace|Espace de travail d'avant
++Full screen|Plein écran
++Full width|Pleine largeur
++Hardware menu|Menu matériel
++Herdr keybindings|Raccourcis de Herdr
++Invoke last notification|Ouvrir la dernière notification
++Keybindings|Raccourcis clavier
++Keyboard backlight cycle|Rétroéclairage du clavier : niveau suivant
++Keyboard brightness down|Baisser le rétroéclairage du clavier
++Keyboard brightness up|Augmenter le rétroéclairage du clavier
++Lock system|Verrouiller
++Make webcam overlay larger|Agrandir l'incrustation webcam
++Make webcam overlay smaller|Réduire l'incrustation webcam
++Monitor scaling down|Réduire l'échelle de l'écran
++Monitor scaling up|Augmenter l'échelle de l'écran
++Move active window out of group|Sortir la fenêtre du groupe
++Move grouped window focus left|Fenêtre groupée à gauche
++Move grouped window focus right|Fenêtre groupée à droite
++Move window|Déplacer la fenêtre
++Move window to scratchpad|Envoyer la fenêtre au bloc-notes
++Music|Musique
++Music TUI|Musique (terminal)
++Mute|Couper le son
++Mute microphone|Couper le micro
++Network|Réseau
++New email|Nouveau courriel
++Next track|Piste suivante
++Next window in group|Fenêtre suivante du groupe
++Next workspace|Espace de travail suivant
++Omarchy menu|Menu Omarchy
++Open notification history|Historique des notifications
++Passwords|Mots de passe
++Play|Lecture
++Pop window out (float & pin)|Détacher la fenêtre (flottante et épinglée)
++Power|Énergie
++Power menu|Menu d'arrêt
++Previous track|Piste précédente
++Previous window in group|Fenêtre précédente du groupe
++Previous workspace|Espace de travail précédent
++Pseudo window|Pseudo-pavage de la fenêtre
++Reset zoom|Réinitialiser le zoom
++Resize window|Redimensionner la fenêtre
++Restore window width|Restaurer la largeur de la fenêtre
++Reveal active window on top|Mettre la fenêtre active au premier plan
++Save window width|Enregistrer la largeur de la fenêtre
++Screenrecording|Enregistrement d'écran
++Screenshot|Capture d'écran
++Scroll active workspace backward|Faire défiler l'espace vers l'arrière
++Scroll active workspace forward|Faire défiler l'espace vers l'avant
++Set reminder|Créer un rappel
++Share|Partager
++Show battery remaining|Afficher la batterie restante
++Show reminders|Afficher les rappels
++Show time|Afficher l'heure
++Swap window down|Échanger avec la fenêtre du dessous
++Swap window up|Échanger avec la fenêtre du dessus
++Swap window to the left|Échanger avec la fenêtre de gauche
++Swap window to the right|Échanger avec la fenêtre de droite
++Switch audio output|Changer de sortie audio
++Switch media source|Changer de source multimédia
++System menu|Menu système
++Theme menu|Menu des thèmes
++Tiled full screen|Plein écran en mosaïque
++Tmux keybindings|Raccourcis de Tmux
++Toggle laptop display|Activer/désactiver l'écran du portable
++Toggle laptop display mirroring|Activer/désactiver la recopie d'écran
++Toggle locking on idle|Activer/désactiver le verrouillage automatique
++Toggle menu|Afficher/masquer le menu
++Toggle nightlight|Activer/désactiver l'éclairage nocturne
++Toggle scratchpad|Afficher/masquer le bloc-notes
++Toggle silencing notifications|Activer/désactiver le silence des notifications
++Toggle single-window square aspect|Format carré pour une fenêtre seule
++Toggle top bar|Afficher/masquer la barre
++Toggle touchpad|Activer/désactiver le pavé tactile
++Toggle weather|Afficher/masquer la météo
++Toggle window floating/tiling|Fenêtre flottante ou en mosaïque
++Toggle window gaps|Afficher/masquer les espaces entre fenêtres
++Toggle window grouping|Grouper/dégrouper les fenêtres
++Toggle window split|Changer le sens du partage
++Toggle window transparency|Activer/désactiver la transparence
++Toggle workspace layout|Changer la disposition de l'espace
++Transcode|Convertir un média
++Universal copy|Copier (partout)
++Universal cut|Couper (partout)
++Universal paste|Coller (partout)
++Volume down|Baisser le volume
++Volume down precise|Baisser le volume (fin)
++Volume up|Augmenter le volume
++Volume up precise|Augmenter le volume (fin)
++Zoom in|Zoomer
++FR
++}
++
++output_binding_records_english() {
+   local cache_dir cache_file cache_name
+ 
+   cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy"
+@@ -497,6 +666,10 @@
+   fi
+ }
+ 
++output_binding_records() {
++  output_binding_records_english | translate_records
++}
++
+ output_keybindings() {
+   output_binding_records | cut -f1
+ }
+@@ -585,7 +758,7 @@
+ else
+   records=$(output_binding_records)
+   selection=$(cut -f1 <<<"$records" |
+-    omarchy-menu-select 'Keybindings' -- --width 800 --height 500)
++    omarchy-menu-select 'Raccourcis clavier' -- --width 800 --height 500)
+ 
+   if [[ -n $selection ]]; then
+     record=$(awk -F '\t' -v selection="$selection" '$1 == selection { print; exit }' <<<"$records")

@@ -1,0 +1,45 @@
+#!/bin/bash
+
+# omarchy:summary=Launch the default browser as determined by xdg-settings.
+# omarchy:args=[url]
+#
+# omarchy-mint — remplace bin/omarchy-launch-browser d'Omarchy v4.0.4.
+# L'original ne garde que le premier mot de la ligne Exec= de l'entrée du navigateur :
+# avec une entrée locale « Exec=firejail --noprofile /usr/bin/google-chrome-stable … %U »
+# (Linux Mint), il lance « firejail » seul et aucun navigateur ne s'ouvre. Ici, toute la
+# commande Exec= est reprise (codes %U, %f… retirés, guillemets de la spécification
+# respectés), puis les arguments d'Omarchy y sont ajoutés. Même recherche de l'entrée,
+# même choix de l'option de navigation privée, même mise au premier plan.
+
+default_browser=$(env -u BROWSER xdg-settings get default-web-browser)
+if [[ -z $default_browser ]]; then
+  default_browser=$(xdg-mime query default x-scheme-handler/https)
+fi
+desktop_file=$(ls {~/.local,~/.nix-profile,/usr}/share/applications/$default_browser 2>/dev/null | head -1)
+mapfile -d '' -t browser_cmd < <(omarchy-mint-desktop-exec "$desktop_file")
+(( ${#browser_cmd[@]} )) || exit 1
+browser_exec=$(omarchy-mint-desktop-exec --program "$desktop_file")
+
+if $browser_exec --help 2>/dev/null | grep -q MOZ_LOG; then
+  private_flag="--private-window"
+elif [[ $browser_exec =~ edge ]]; then
+  private_flag="--inprivate"
+else
+  private_flag="--incognito"
+fi
+
+systemd-run --user --quiet --collect --unit="omarchy-browser-$(date +%s%N)" \
+  --property=StandardOutput=null --property=StandardError=null \
+  uwsm-app -- "${browser_cmd[@]}" "${@/--private/$private_flag}"
+
+url=""
+for argument in "$@"; do
+  if [[ $argument != "--private" ]]; then
+    url=$argument
+    break
+  fi
+done
+
+if [[ -n $url && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  omarchy-hyprland-focus-app "^$(basename "$browser_exec" -stable).*$" || true
+fi

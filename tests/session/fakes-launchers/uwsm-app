@@ -1,0 +1,5 @@
+#!/bin/bash
+# Faux uwsm-app (test-launchers.sh) : enregistre la commande (après « -- ») dans
+# $OMM_LAUNCH_LOG, un argument par ligne, puis une ligne « ---- ». Ne lance rien.
+[[ $1 == -- ]] && shift
+{ printf '%s\n' "$@"; echo ----; } >>"${OMM_LAUNCH_LOG:?}"

@@ -1,0 +1,130 @@
+#!/usr/bin/python3 -I
+# Flux pour le module « sysmon » de la barre Omarchy (~/.config/omarchy/bar/modules/sysmon.qml).
+# Écrit une ligne JSON par intervalle : cpu, mem, swap, net, load, temp, fan, disk.
+# Équivalent des applets Cinnamon sysmonitor@orcus + disk-read-and-write-speed@cardsurf.
+import glob
+import json
+import os
+import sys
+import time
+
+INTERVAL = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def find_hwmon(name):
+    for h in glob.glob("/sys/class/hwmon/hwmon*"):
+        if read(h + "/name").strip() == name:
+            return h
+    return None
+
+
+CORETEMP = find_hwmon("coretemp") or find_hwmon("k10temp")
+THINKPAD = find_hwmon("thinkpad") or find_hwmon("amdgpu")
+
+
+def cpu_times():
+    f = read("/proc/stat").split("\n", 1)[0].split()[1:]
+    v = [int(x) for x in f]
+    user, nice, system, idle, iowait, irq, softirq, steal = (v + [0] * 8)[:8]
+    return {"user": user, "nice": nice, "system": system + irq + softirq + steal,
+            "iowait": iowait, "total": sum(v[:8])}
+
+
+def mem():
+    m = {}
+    for line in read("/proc/meminfo").splitlines():
+        k, _, rest = line.partition(":")
+        m[k] = int(rest.split()[0]) if rest.split() else 0
+    total = m.get("MemTotal", 1)
+    avail = m.get("MemAvailable", 0)
+    cache = m.get("Buffers", 0) + m.get("Cached", 0) + m.get("SReclaimable", 0) - m.get("Shmem", 0)
+    used = total - avail
+    swap_total = m.get("SwapTotal", 0)
+    swap_used = swap_total - m.get("SwapFree", 0)
+    return {
+        "used": used / total, "cache": max(0, min(cache, avail)) / total,
+        "totalKiB": total, "usedKiB": used,
+        "swap": swap_used / swap_total if swap_total else 0.0,
+        "swapUsedKiB": swap_used, "swapTotalKiB": swap_total,
+    }
+
+
+def net_bytes():
+    rx = tx = 0
+    for line in read("/proc/net/dev").splitlines()[2:]:
+        iface, _, rest = line.partition(":")
+        iface = iface.strip()
+        if iface == "lo" or iface.startswith(("docker", "veth", "br-", "virbr")):
+            continue
+        f = rest.split()
+        rx += int(f[0])
+        tx += int(f[8])
+    return rx, tx
+
+
+def disk_bytes():
+    rd = wr = 0
+    for line in read("/proc/diskstats").splitlines():
+        f = line.split()
+        name = f[2]
+        # disques entiers uniquement (sda, nvme0n1, mmcblk0), pas les partitions
+        if not os.path.exists("/sys/block/" + name) or name.startswith(("loop", "ram", "zram", "dm-")):
+            continue
+        rd += int(f[5]) * 512
+        wr += int(f[9]) * 512
+    return rd, wr
+
+
+def temp():
+    if CORETEMP:
+        vals = [int(read(p) or 0) for p in glob.glob(CORETEMP + "/temp*_input")]
+        if vals:
+            return max(vals) / 1000.0
+    return None
+
+
+def fan():
+    if THINKPAD:
+        v = read(THINKPAD + "/fan1_input").strip()
+        return int(v) if v else None
+    return None
+
+
+prev_cpu = cpu_times()
+prev_net = net_bytes()
+prev_disk = disk_bytes()
+prev_t = time.monotonic()
+
+while True:
+    time.sleep(INTERVAL)
+    now = time.monotonic()
+    dt = max(now - prev_t, 1e-3)
+    c = cpu_times()
+    dtot = max(c["total"] - prev_cpu["total"], 1)
+    cpu = {k: max(0, c[k] - prev_cpu[k]) / dtot for k in ("user", "nice", "system", "iowait")}
+    n = net_bytes()
+    d = disk_bytes()
+    out = {
+        "cpu": cpu,
+        "mem": mem(),
+        "net": {"rx": max(0, n[0] - prev_net[0]) / dt, "tx": max(0, n[1] - prev_net[1]) / dt},
+        "load": [float(x) for x in read("/proc/loadavg").split()[:3]],
+        "ncpu": os.cpu_count() or 1,
+        "temp": temp(),
+        "fan": fan(),
+        "disk": {"read": max(0, d[0] - prev_disk[0]) / dt, "write": max(0, d[1] - prev_disk[1]) / dt},
+    }
+    prev_cpu, prev_net, prev_disk, prev_t = c, n, d, now
+    try:
+        sys.stdout.write(json.dumps(out, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
+    except BrokenPipeError:
+        break

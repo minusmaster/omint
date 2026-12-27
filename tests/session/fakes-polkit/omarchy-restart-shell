@@ -1,0 +1,14 @@
+#!/bin/bash
+# omarchy-mint (tests) : FAUX omarchy-restart-shell. Nouveau processus shell ; son agent
+# s'enregistre pour la session d'affichage, comme polkitd : échec si un autre agent y est
+# déjà enregistré (fichier agent_other = session de cet agent).
+S=${OMM_FAKE_STATE:?}
+echo $(( $(cat "$S/restarts" 2>/dev/null || echo 0) + 1 )) >"$S/restarts"
+new=$(( $(cat "$S/shell_pid") + 1 )); echo "$new" >"$S/shell_pid"
+if [[ -f $S/agent_other && $(cat "$S/agent_other") == "$(cat "$S/display")" ]]; then
+  echo "WARN quickshell.service.polkit.listener: failed to register listener: GDBus.Error:org.freedesktop.PolicyKit1.Error.Failed: An authentication agent already exists for the given subject" >"$S/journal-$new"
+  rm -f "$S/registered"
+else
+  echo "INFO: omarchy polkit agent registered" >"$S/journal-$new"
+  echo "$(cat "$S/display")" >"$S/registered"
+fi

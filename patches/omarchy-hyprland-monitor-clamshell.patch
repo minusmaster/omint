@@ -1,0 +1,11 @@
+--- a/bin/omarchy-hyprland-monitor-clamshell
++++ b/overlay/bin/omarchy-hyprland-monitor-clamshell
+@@ -7,7 +7,7 @@
+ CLAMSHELL_FLAG="$TOGGLES_DIR/internal-monitor-clamshell.lua"
+ MANUAL_DISABLE_FLAG="$TOGGLES_DIR/internal-monitor-disable.lua"
+ SCALE_STATE="$TOGGLES_DIR/internal-monitor-scale"
+-MONITOR_LUA="$HOME/.config/hypr/monitors.lua"
++MONITOR_LUA="$HOME/.config/hypr-omarchy/monitors.lua"
+ 
+ INTERNAL=$(omarchy-hyprland-monitor-laptop)
+ 

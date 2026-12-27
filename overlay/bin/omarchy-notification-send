@@ -1,0 +1,46 @@
+#!/bin/bash
+
+# omarchy:summary=Send an Omarchy desktop notification
+#
+# omarchy-mint — traduit en français les notifications des scripts omarchy-hyprland-* et
+# omarchy-toggle*, puis passe la main à l'original. Texte inconnu : transmis tel quel.
+
+args=()
+while (($#)); do
+  a=$1
+  # Après --exec vient une commande : ne rien y traduire.
+  [[ $a == --exec ]] && break
+  case $a in
+    "Workspace layout set to dwindle") a="Disposition de l'espace de travail : en spirale" ;;
+    "Workspace layout set to scrolling") a="Disposition de l'espace de travail : défilante" ;;
+    "No external monitors found for mirror") a="Aucun écran externe trouvé pour la recopie" ;;
+    "No laptop monitor found to mirror") a="Aucun écran de portable trouvé à recopier" ;;
+    "Refusing unsafe monitor name") a="Nom d'écran non sûr, refusé" ;;
+    "Mirroring enabled ("*")") a="Recopie d'écran activée ${a#Mirroring enabled }" ;;
+    "Extended mode restored") a="Mode étendu rétabli" ;;
+    "Laptop display enabled") a="Écran du portable activé" ;;
+    "Laptop display disabled") a="Écran du portable désactivé" ;;
+    "No laptop display found") a="Aucun écran de portable trouvé" ;;
+    "Can't disable the only active display") a="Impossible de désactiver le seul écran actif" ;;
+    "No saved width found for "*" on workspace "*)
+      r=${a#No saved width found for }
+      a="Aucune largeur enregistrée pour ${r% on workspace *} sur l'espace de travail ${r##* on workspace }" ;;
+    "Use Super + Alt + Home to save one for this workspace.") a="Super + Alt + Début pour en enregistrer une sur cet espace." ;;
+    "Saved width for "*" on workspace "*)
+      r=${a#Saved width for }
+      a="Largeur enregistrée pour ${r% on workspace *} sur l'espace de travail ${r##* on workspace }" ;;
+    "Restore using Super + Home on this workspace.") a="Super + Début pour la restaurer sur cet espace." ;;
+    "Enable single-window square aspect ratio") a="Format carré activé pour une fenêtre seule" ;;
+    "Disable single-window square aspect ratio") a="Format carré désactivé pour une fenêtre seule" ;;
+    "Crash capture disabled") a="Capture des plantages désactivée" ;;
+    "Crash capture enabled") a="Capture des plantages activée" ;;
+    "Screensaver disabled") a="Économiseur d'écran désactivé" ;;
+    "Screensaver enabled") a="Économiseur d'écran activé" ;;
+    "Suspend removed from system menu") a="Mise en veille retirée du menu système" ;;
+    "Suspend now available in system menu") a="Mise en veille disponible dans le menu système" ;;
+  esac
+  args+=("$a")
+  shift
+done
+
+exec "${OMARCHY_PATH:?}/bin/omarchy-notification-send" "${args[@]}" "$@"

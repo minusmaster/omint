@@ -1,0 +1,65 @@
+#!/bin/bash
+
+# omarchy:summary=Open the Linux Mint Update Manager
+# omarchy:examples=omarchy update
+#
+# omarchy-mint — remplace bin/omarchy-update d'Omarchy v4.0.4 (pacman, AUR, snapper,
+# migrations : rien de cela n'existe sur Mint). Le clic sur l'icône de mises à jour de la
+# barre lance « omarchy-update » dans un terminal flottant (l'entrée « Update › Omarchy »
+# du menu fait de même mais reste masquée par l'extension de menu) ; ici il ouvre le
+# Gestionnaire de mises à jour de Mint (choix du mainteneur, 2026-10-16 : mêmes règles que
+# sous Cinnamon, Timeshift, noyaux) :
+# - le Gestionnaire est lancé détaché, et le terminal se ferme aussitôt (code 130 : le
+#   lanceur d'Omarchy n'affiche alors pas « Done! Press any key ») ;
+# - un veilleur détaché remet l'icône de la barre à jour (omarchy-update-status) quand
+#   des paquets changent (/var/lib/dpkg/status) et quand la fenêtre est fermée. Fermer la
+#   fenêtre la cache sans quitter le Gestionnaire (il vit d'ordinaire dans la zone de
+#   notification de Cinnamon) ; il est remplacé au lancement suivant (il tue lui-même
+#   l'instance précédente).
+
+set -uo pipefail
+
+mintupdate_bin="${OMARCHY_MINT_UPDATE_GUI:-/usr/lib/linuxmint/mintUpdate/mintUpdate.py}"
+dpkg_status="${OMARCHY_MINT_DPKG_STATUS:-/var/lib/dpkg/status}"
+tick="${OMARCHY_MINT_UPDATE_TICK:-5}"          # secondes entre deux vérifications
+appear_ticks=$((60 / tick))                     # la fenêtre doit apparaître en 1 min
+max_ticks=$((3 * 3600 / tick))                  # veille 3 h au plus
+
+window_open() { # la fenêtre du processus $1 est-elle affichée ?
+  hyprctl clients -j 2>/dev/null | jq -e --argjson pid "$1" 'any(.[]; .pid == $pid)' >/dev/null
+}
+
+watch_manager() {
+  local pid seen=false last now i
+  "$mintupdate_bin" show >/dev/null 2>&1 &
+  pid=$!
+  last=$(stat -c %Y "$dpkg_status" 2>/dev/null || echo 0)
+  for ((i = 1; i <= max_ticks; i++)); do
+    sleep "$tick"
+    kill -0 "$pid" 2>/dev/null || break
+    now=$(stat -c %Y "$dpkg_status" 2>/dev/null || echo 0)
+    if [[ $now != "$last" ]]; then
+      last=$now
+      omarchy-update-status >/dev/null 2>&1
+    fi
+    if window_open "$pid"; then
+      seen=true
+    elif $seen || ((i >= appear_ticks)); then
+      break
+    fi
+  done
+  omarchy-update-status >/dev/null 2>&1
+}
+
+if [[ ${1:-} == --watch ]]; then
+  watch_manager
+  exit 0
+fi
+
+if [[ ! -x $mintupdate_bin ]]; then
+  echo "Gestionnaire de mises à jour de Mint introuvable : $mintupdate_bin" >&2
+  exit 1
+fi
+
+setsid -f "$0" --watch </dev/null >/dev/null 2>&1
+exit 130

@@ -1,0 +1,8 @@
+#!/bin/bash
+# Faux moniteur de veille (test-lock.sh) : enregistre son démarrage (PID, groupe), lance un
+# enfant (comme dbus-monitor), puis attend.
+L=${OMM_FAKE_SLEEP:?}
+echo "start $$ $(ps -o pgid= -p $$ | tr -d ' ')" >>"$L/monitor.log"
+sleep 1000 &
+echo "child $!" >>"$L/monitor.log"
+wait

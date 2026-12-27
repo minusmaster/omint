@@ -1,0 +1,22 @@
+#!/bin/bash
+# FAUX uwsm : reproduit la garde is_active() et le cycle de session d'uwsm 0.26.4
+# dans le gestionnaire isolé ; n'exécute aucun vrai compositeur.
+L=${FAKE_LOG:?}; printf '%s\n' "$@" > "$L/uwsm.argv"; env -0 > "$L/uwsm.env"
+c() { systemctl --user "$@"; }
+if [[ -n $(c list-units --no-legend --plain --state=active,activating graphical-session-pre.target graphical-session.target 'wayland-session-pre@*.target' 'wayland-session@*.target' 'wayland-wm@*.service') ]]; then
+  echo "A compositor or graphical-session* target is already active!" >&2; exit 1; fi
+W=wayland-session@hyprland.desktop.target
+stop_session() { c start --job-mode=replace-irreversibly wayland-session-shutdown.target >/dev/null 2>&1; c unset-environment XDG_CURRENT_DESKTOP; }
+trap 'kill $sh_pid 2>/dev/null; stop_session; echo "$(date +%s) uwsm TERM" >> "$L/events"; exit 143' TERM
+trap 'kill $sh_pid 2>/dev/null; stop_session; echo "$(date +%s) uwsm INT" >> "$L/events"; exit 130' INT
+c set-environment XDG_CURRENT_DESKTOP=Hyprland; c start --no-block $W; sleep 2
+{ for u in hypridle swaync waybar; do echo "$u=$(c show -p ActiveState --value $u.service)"; done
+  echo "xdg=$(c show -p LoadState --value xdg-desktop-autostart.target)"
+  echo "apps=$(c list-units --state=active --no-legend 'app-*@autostart.service' | wc -l)"
+  echo "session=$(c show -p ActiveState --value $W)"
+  echo "env=$(c show-environment | grep -c '^OMARCHY_MINT_SESSION=1$')"
+} > "$L/during"
+while [[ $1 != -- ]]; do shift; done; shift
+"$@" & sh_pid=$!; wait $sh_pid; sh_rc=$?
+stop_session
+exit "${FAKE_UWSM_RC:-$sh_rc}"

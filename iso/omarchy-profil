@@ -1,0 +1,16 @@
+#!/bin/bash
+# Profil matériel au démarrage : portable (batterie) ou poste fixe. Lancé par omarchy-profil.service.
+# Portable : capot fermé = veille sur batterie, rien sur secteur. Poste fixe : aucun réglage de capot.
+set -u
+f=/etc/systemd/logind.conf.d/50-veille-batterie.conf
+if compgen -G '/sys/class/power_supply/BAT*' >/dev/null; then
+  want=$'[Login]\nHandleLidSwitch=suspend\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore'
+  if [[ $(cat "$f" 2>/dev/null) != "$want" ]]; then
+    install -d /etc/systemd/logind.conf.d
+    printf '%s\n' "$want" >"$f"
+    systemctl reload systemd-logind || true
+  fi
+elif [[ -e $f ]]; then
+  rm -f "$f"
+  systemctl reload systemd-logind || true
+fi

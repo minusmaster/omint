@@ -1,0 +1,212 @@
+#!/bin/bash
+# omarchy-mint — lanceur de la session « Hyprland (Omarchy) ».
+#
+# NON INSTALLÉ. Validé par simulation (patches/uwsm.md, 4b-1 et 4b-4 ;
+# patches/session-autostart-isolation.md, 4b-2 et 4b-4). Destiné à
+# /opt/omarchy/libexec et à l'Exec= d'une future entrée
+# /usr/share/wayland-sessions/hyprland-omarchy.desktop (étape root séparée).
+#
+# - définit l'environnement propre à la session (omarchy-mint-env) ;
+# - refuse de démarrer si une session graphique systemd est déjà active
+#   (uwsm refuserait aussi) ; n'arrête jamais cette session ;
+# - isole la session, de façon TEMPORAIRE et uniquement dans $XDG_RUNTIME_DIR :
+#   * services concurrents (hypridle, swaync, waybar) : état initial relevé,
+#     compléments ConditionEnvironment=!OMARCHY_MINT_SESSION, arrêt de ceux qui
+#     tournaient ; à la sortie, seuls ceux-là sont redémarrés ;
+#   * démarrages XDG : masque --runtime de xdg-desktop-autostart.target, sauf
+#     s'il était déjà masqué ; retiré à la sortie ;
+# - démarre Hyprland par le VRAI uwsm, sans exec : le lanceur garde la main
+#   pour tout restaurer (fin normale, échec d'uwsm ou du compositeur,
+#   TERM/INT/HUP). Le code de sortie d'uwsm est renvoyé tel quel ;
+# - ne lit ni ne crée jamais ~/.config/hypr/hyprland.lua.
+#
+# Aucune modification persistante : ni enable/disable, ni --global, ni masque
+# permanent, ni fichier dans ~/.config/systemd ou /etc.
+
+set -uo pipefail
+
+# shellcheck source=omarchy-mint-env
+. "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/omarchy-mint-env"
+
+config="$HOME/.config/hypr-omarchy/hyprland.lua"
+libexec_dir="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
+
+competing_units=(hypridle.service swaync.service waybar.service)
+xdg_target=xdg-desktop-autostart.target
+# Unités vérifiées par uwsm avant de démarrer (is_active() de uwsm 0.26.4).
+blocking_units=(graphical-session-pre.target graphical-session.target
+  'wayland-session-pre@*.target' 'wayland-session@*.target' 'wayland-wm@*.service')
+dropin_name=50-omarchy-mint-session.conf
+
+log() {
+  echo "omarchy-mint : $*" >&2
+  command -v logger >/dev/null && logger -t omarchy-mint-session -- "$*"
+  return 0
+}
+fail() {
+  log "$*"
+  exit 1
+}
+sc() { systemctl --user "$@"; }
+
+# --- Contrôles préalables (aucune modification avant ce point) ---------------
+[[ -f $config ]] || fail "configuration absente : $config"
+[[ -d $OMARCHY_PATH/default/hypr ]] || fail "Omarchy absent : $OMARCHY_PATH"
+command -v uwsm >/dev/null || fail "uwsm n'est pas installé"
+[[ -x $libexec_dir/start-hyprland ]] || fail "lanceur de compositeur absent : $libexec_dir/start-hyprland"
+[[ -x /usr/bin/start-hyprland ]] || fail "/usr/bin/start-hyprland introuvable"
+[[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR ]] || fail "XDG_RUNTIME_DIR absent"
+sc show-environment >/dev/null 2>&1 || fail "gestionnaire systemd utilisateur injoignable"
+
+runtime_units="$XDG_RUNTIME_DIR/systemd/user"
+state_dir="$XDG_RUNTIME_DIR/omarchy-mint"
+state_file="$state_dir/session-state"
+
+# Une session graphique systemd déjà active empêche uwsm de démarrer (il
+# s'arrête avec le code 1). On le signale clairement, sans rien arrêter.
+active_blocking=$(sc list-units --no-legend --plain --state=active,activating \
+  "${blocking_units[@]}" 2>/dev/null | awk '{print $1}' | paste -sd' ')
+if [[ -n $active_blocking ]]; then
+  holders=$(sc show -p RequiredBy -p BoundBy -p WantedBy --value graphical-session.target 2>/dev/null |
+    tr '\n' ' ' | xargs)
+  fail "une session graphique systemd est déjà active ($active_blocking)${holders:+ ; retenue par : $holders} ; uwsm refuserait de démarrer. Fermez l'autre session ou arrêtez l'application concernée, puis réessayez."
+fi
+
+# --- Polices propres à la session (voir omarchy-mint-fontconfig) -------------
+# Première écriture du lanceur : elle n'a lieu qu'APRÈS les contrôles et la garde
+# ci-dessus (5f) ; un refus ne modifie donc rien.
+if "$libexec_dir/omarchy-mint-fontconfig"; then
+  export FONTCONFIG_FILE="$HOME/.config/omarchy/fontconfig/fonts.conf"
+else
+  unset FONTCONFIG_FILE
+  log "polices de session non générées"
+fi
+
+# --- Reprise après un lanceur interrompu brutalement (SIGKILL, coupure) -------
+remove_dropins() {
+  local u
+  for u in "${competing_units[@]}"; do
+    rm -f -- "$runtime_units/$u.d/$dropin_name"
+    rmdir -- "$runtime_units/$u.d" 2>/dev/null || true
+  done
+}
+if [[ -f $state_file ]]; then
+  stale_pid=$(sed -n 's/^pid=//p' "$state_file")
+  if [[ -n $stale_pid ]] && kill -0 "$stale_pid" 2>/dev/null; then
+    fail "une session Omarchy est déjà en cours (PID $stale_pid)"
+  fi
+  log "état d'une session précédente non restauré : nettoyage des éléments temporaires"
+  if grep -qx 'xdg_masked_by_us=1' "$state_file"; then
+    sc unmask --runtime "$xdg_target" >/dev/null 2>&1 || true
+  fi
+  remove_dropins
+  sc daemon-reload >/dev/null 2>&1 || true
+  sc unset-environment OMARCHY_MINT_SESSION >/dev/null 2>&1 || true
+  rm -f -- "$state_file"
+fi
+
+# --- État initial --------------------------------------------------------------
+initially_active=()
+for u in "${competing_units[@]}"; do
+  [[ $(sc is-active "$u" 2>/dev/null) == active ]] && initially_active+=("$u")
+done
+xdg_initially_masked=0
+[[ $(sc show -p LoadState --value "$xdg_target" 2>/dev/null) == masked ]] && xdg_initially_masked=1
+xdg_masked_by_us=0
+
+mkdir -p -- "$state_dir"
+write_state() {
+  {
+    echo "pid=$$"
+    echo "initially_active=${initially_active[*]}"
+    echo "xdg_initially_masked=$xdg_initially_masked"
+    echo "xdg_masked_by_us=$xdg_masked_by_us"
+  } >"$state_file.tmp" && mv -f -- "$state_file.tmp" "$state_file"
+}
+write_state
+
+# --- Restauration (idempotente, exécutée une seule fois) ----------------------
+cleanup_done=0
+cleanup() {
+  ((cleanup_done)) && return 0
+  cleanup_done=1
+  if ((xdg_masked_by_us)); then
+    sc unmask --runtime "$xdg_target" >/dev/null 2>&1 || log "échec du retrait du masque de $xdg_target"
+    xdg_masked_by_us=0
+  fi
+  remove_dropins
+  sc daemon-reload >/dev/null 2>&1 || log "échec de daemon-reload"
+  sc unset-environment OMARCHY_MINT_SESSION >/dev/null 2>&1 || true
+  local u
+  for u in "${initially_active[@]}"; do
+    timeout 15 systemctl --user start "$u" >/dev/null 2>&1 || log "redémarrage de $u impossible"
+  done
+  rm -f -- "$state_file"
+  return 0
+}
+trap cleanup EXIT
+
+# uwsm tourne en arrière-plan : bash l'a lancé avec SIGINT ignoré, et un signal
+# ignoré au démarrage ne peut plus être capté (vérifié en 4b-4). On lui
+# transmet donc toujours TERM, qu'il traite comme une demande d'arrêt.
+uwsm_pid=
+on_signal() {
+  local sig=$1 num=$2
+  if [[ -n $uwsm_pid ]] && kill -0 "$uwsm_pid" 2>/dev/null; then
+    log "signal $sig reçu : arrêt de la session (TERM transmis à uwsm)"
+    kill -TERM "$uwsm_pid" 2>/dev/null || true
+  else
+    exit $((128 + num))
+  fi
+}
+trap 'on_signal TERM 15' TERM
+trap 'on_signal INT 2' INT
+trap 'on_signal HUP 1' HUP
+
+# --- Isolation temporaire ------------------------------------------------------
+sc set-environment OMARCHY_MINT_SESSION=1 || fail "impossible de définir OMARCHY_MINT_SESSION"
+for u in "${competing_units[@]}"; do
+  mkdir -p -- "$runtime_units/$u.d"
+  printf '%s\n' "# omarchy-mint : temporaire, créé et supprimé par omarchy-mint-session." \
+    "[Unit]" "ConditionEnvironment=!OMARCHY_MINT_SESSION" >"$runtime_units/$u.d/$dropin_name"
+done
+sc daemon-reload || fail "daemon-reload impossible"
+for u in "${initially_active[@]}"; do
+  sc stop "$u" || log "arrêt de $u impossible"
+done
+if ((!xdg_initially_masked)); then
+  sc mask --runtime "$xdg_target" >/dev/null || fail "masque de $xdg_target impossible"
+  xdg_masked_by_us=1
+  write_state
+fi
+
+# --- Session -------------------------------------------------------------------
+# Le lanceur de compositeur est passé par CHEMIN ABSOLU et SANS argument : uwsm 0.26.4 perd
+# le second « -- » de « start-hyprland -- -c … » (relecture argparse de « uwsm aux exec »),
+# et Hyprland chargeait alors ~/.config/hypr (premier lancement réel, 2026-09-27).
+# $libexec_dir/start-hyprland exécute « /usr/bin/start-hyprland -- -c $OMARCHY_MINT_HYPR_CONFIG ».
+# À VALIDER en réel : noms passés à -D (voir patches/uwsm.md).
+export OMARCHY_MINT_HYPR_CONFIG="$config"
+uwsm start -e -D Hyprland -N "Hyprland (Omarchy)" -- "$libexec_dir/start-hyprland" <&0 &
+uwsm_pid=$!
+
+# Agent polkit : le shell ne l'enregistre qu'une fois ; si une autre session graphique tenait
+# la session d'affichage au démarrage, le garde relance le shell quand elle est libérée.
+# Il s'arrête de lui-même avec ce processus (aucun changement du nettoyage).
+"$libexec_dir/omarchy-mint-polkit-guard" "$$" &
+# Verrouillage avant la veille (rôle de omarchy-sleep-lock.service upstream, non activé sous
+# Mint) : moniteur d'upstream relancé après chaque veille, arrêté avec ce processus.
+"$libexec_dir/omarchy-mint-sleep-lock-guard" "$$" &
+
+# wait est interrompu par les signaux captés : on attend jusqu'à la fin réelle
+# d'uwsm, puis on relit son code (bash le conserve pour ce PID).
+while :; do
+  wait "$uwsm_pid"
+  rc=$?
+  kill -0 "$uwsm_pid" 2>/dev/null || break
+done
+wait "$uwsm_pid" 2>/dev/null
+rc2=$?
+((rc2 != 127)) && rc=$rc2
+((rc == 0)) || log "uwsm s'est terminé avec le code $rc"
+exit "$rc"

@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+"""Clavier visuel des raccourcis Hyprland (lit `hyprctl binds -j`).
+Clic sur Super / Maj / Ctrl / Alt : choisit la combinaison, les touches liées s'allument.
+Survol : détail. Clic sur une touche : déplacer, supprimer ou créer un raccourci.
+Les changements sont écrits dans ~/.config/omarchy/clavier.json puis dans un bloc géré de bindings.lua.
+Échap : fermer (ou annuler un déplacement).
+shortcut: disposition AZERTY fr (latin9) fixe, à rendre dynamique si le clavier change."""
+import json, os, re, subprocess, time
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, Gio, GLib
+
+GLib.set_prgname("omarchy-clavier")  # classe de fenêtre, pour la règle flottante
+
+MODS = {"SUPER": 64, "SHIFT": 1, "CTRL": 4, "ALT": 8}
+NOMS = [("SUPER", 64), ("CTRL", 4), ("ALT", 8), ("SHIFT", 1)]
+BG, KEY, FG, ACC, SEL = "#0f1f17", "#1b3326", "#cfe8d8", "#2fe27f", "#24503a"
+
+# (code physique, étiquette, keysyms Hyprland, largeur) ; code None = espace
+R = [
+    [(49, "²", [], 1)] + [(c, l, [], 1) for c, l in zip(range(10, 20), "1234567890")]
+    + [(20, ")", [], 1), (21, "=", [], 1), (22, "Retour", ["BACKSPACE"], 2)],
+    [(23, "Tab", ["TAB"], 1.5)] + [(c, l, [l], 1) for c, l in zip(range(24, 34), "AZERTYUIOP")]
+    + [(34, "^", [], 1), (35, "$", [], 1), (36, "Entrée", ["RETURN"], 1.5)],
+    [(None, "", [], 1.8)] + [(c, l, [l], 1) for c, l in zip(range(38, 48), "QSDFGHJKLM")]
+    + [(48, "ù", [], 1), (51, "*", [], 1)],
+    [(50, "Maj", [], 1.3), (94, "<", [], 1)] + [(c, l, [l], 1) for c, l in zip(range(52, 58), "WXCVBN")]
+    + [(58, ",", ["comma"], 1), (59, ";", ["semicolon", "PERIOD"], 1), (60, ":", ["colon", "SLASH"], 1),
+       (61, "!", [], 1), (62, "Maj", [], 1.7)],
+    [(37, "Ctrl", [], 1.3), (133, "Super", [], 1.3), (64, "Alt", [], 1.3), (65, "Espace", ["SPACE"], 5.4),
+     (108, "AltGr", [], 1.3), (113, "←", ["LEFT"], 1), (111, "↑", ["UP"], 1), (116, "↓", ["DOWN"], 1),
+     (114, "→", ["RIGHT"], 1)],
+]
+MODKEY = {50: "SHIFT", 62: "SHIFT", 37: "CTRL", 133: "SUPER", 64: "ALT"}
+EXTRA = [(110, "Début", ["Home"]), (119, "Suppr", ["Delete", "DELETE"]), (107, "Impr", ["PRINT"])]
+
+
+def rgba(h, a=1.0):
+    c = Gdk.RGBA(); c.parse(h); c.alpha = a; return c
+
+
+def charge():
+    return json.loads(subprocess.check_output(["hyprctl", "binds", "-j"]))
+
+
+def nom_mods(m):
+    return " + ".join(n for n, v in NOMS if m & v) or "(aucun)"
+
+
+ETAT = os.path.expanduser("~/.config/omarchy/clavier.json")
+LUA = os.path.expanduser("~/.config/hypr-omarchy/bindings.lua")
+DEB, FIN = "-- >>> omarchy-clavier (genere, ne pas modifier)\n", "-- <<< omarchy-clavier\n"
+
+
+def canon(k):
+    p = [x.strip().lower() for x in k.split("+")]
+    return "+".join(sorted(p[:-1])) + "|" + p[-1]
+
+
+def combo(mask, cle):
+    return " + ".join([n for n, v in NOMS if mask & v] + [cle])
+
+
+def combo_de(b):
+    return combo(b["modmask"], b["key"] or f"code:{b['keycode']}")
+
+
+def cle_de(t):
+    return t[6][0] if t[6] else f"code:{t[4]}"
+
+
+def lua_str(x):
+    return '"' + x.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ") + '"'
+
+
+def ops_lis():
+    try:
+        return json.load(open(ETAT))["ops"]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def ecris(ops):
+    os.makedirs(os.path.dirname(ETAT), exist_ok=True)
+    json.dump({"ops": ops}, open(ETAT + ".tmp", "w"), indent=1, ensure_ascii=False)
+    os.replace(ETAT + ".tmp", ETAT)
+    lignes = []
+    for o in ops:
+        if o["t"] == "unbind":
+            lignes.append(f'hl.unbind({lua_str(o["keys"])})')
+        elif o["t"] == "move":
+            lignes.append(f'mint_move({lua_str(o["from"])}, {lua_str(o["to"])})')
+        else:
+            lignes.append(f'o.bind({lua_str(o["keys"])}, {lua_str(o["desc"])}, {lua_str(o["cmd"])})')
+    txt = open(LUA).read()
+    if not os.path.exists(LUA + ".bak-clavier"):
+        open(LUA + ".bak-clavier", "w").write(txt)
+    txt = re.sub(re.escape(DEB) + ".*?" + re.escape(FIN), "", txt, flags=re.S).rstrip("\n") + "\n"
+    if lignes:
+        txt += "\n" + DEB + "\n".join(lignes) + "\n" + FIN
+    open(LUA + ".tmp", "w").write(txt)
+    os.replace(LUA + ".tmp", LUA)
+    subprocess.run(["hyprctl", "reload"], capture_output=True)
+    time.sleep(0.8)
+
+
+def retire(ops, cible):
+    """Enlève le raccourci actuellement posé sur cible."""
+    for o in ops:
+        if o["t"] == "bind" and canon(o["keys"]) == canon(cible):
+            ops.remove(o); return
+        if o["t"] == "move" and canon(o["to"]) == canon(cible):
+            ops.remove(o); ops.append({"t": "unbind", "keys": o["from"]}); return
+    ops.append({"t": "unbind", "keys": cible})
+
+
+GROUPES = [
+    ("Espaces de travail", ["workspace", "scratchpad"]),
+    ("Fenêtres", ["window", "focus", "swap", "group", "fullscreen", "float", "resize", "expand", "shrink",
+                  "tile", "pin", "close", "split", "layout", "monitor"]),
+    ("Captures et presse-papiers", ["screenshot", "capture", "record", "clipboard", "picker", "copy", "paste"]),
+    ("Son, média et luminosité", ["volume", "mute", "brightness", "audio", "mic", "media", "play", "next",
+                                   "previous", "pause", "backlight", "light"]),
+    ("Système", ["menu", "lock", "power", "suspend", "idle", "notification", "bar", "panel", "theme", "wallpaper",
+                 "background", "toggle", "share", "reload", "restart", "logout", "shutdown", "battery",
+                 "touchpad", "eject", "settings", "update"]),
+]
+
+
+def groupe_de(desc):
+    d = (desc or "").casefold()
+    for nom, mots in GROUPES:
+        if any(m in d for m in mots):
+            return nom
+    return "Applications"
+
+
+class App(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Clavier Omint")
+        self.binds, self.mask, self.hover, self.deplace = charge(), 64, None, None
+        self.touches = []  # (x, y, w, h, code, label, keysyms)
+        y = 0
+        for ligne in R:
+            x = 0
+            for code, lab, ks, w in ligne:
+                if code is not None:
+                    self.touches.append((x, y, w, 1, code, lab, ks))
+                x += w
+            y += 1
+        for i, (c, l, ks) in enumerate(EXTRA):
+            self.touches.append((15.6, i * 1.0, 1.2, 1, c, l, ks))
+        self.set_default_size(1180, 640)
+        css = Gtk.CssProvider()
+        css.load_from_data(f"label {{ color: {FG}; }} button:checked {{ background-image: none; background-color: {ACC}; }}"
+                           f" button:checked label {{ color: {BG}; }} button label {{ color: #111; }}".encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.override_background_color(Gtk.StateFlags.NORMAL, rgba(BG))
+        box = Gtk.VBox(); self.add(box)
+        self.pile = Gtk.Stack()
+        haut = Gtk.HBox(spacing=6); haut.set_margin_start(24); haut.set_margin_end(24); haut.set_margin_top(12)
+        haut.pack_start(Gtk.Label(label="Affichage :"), False, False, 0)
+        bascul = Gtk.StackSwitcher(); bascul.set_stack(self.pile); haut.pack_start(bascul, False, False, 8)
+        haut.pack_start(Gtk.Label(label="Combinaison :"), False, False, 0)
+        self.tb, self.sync = {}, False
+        for nom, v in NOMS:
+            b = Gtk.ToggleButton(label=nom.capitalize() if nom != "SHIFT" else "Maj")
+            b.set_active(bool(v & self.mask)); b.connect("toggled", self.bascule, v)
+            self.tb[v] = b; haut.pack_start(b, False, False, 0)
+        self.q, self.res = "", []
+        rech = Gtk.SearchEntry(placeholder_text="Chercher un raccourci (ex. volume, capture)")
+        rech.connect("search-changed", self.cherche); rech.connect("activate", self.va_au_premier)
+        haut.pack_start(rech, True, True, 12)
+        leg = Gtk.Label(); leg.set_markup(f'<span foreground="{ACC}">■</span> raccourci   '
+                                          f'<span foreground="{FG}">□</span> libre')
+        haut.pack_start(leg, False, False, 0)
+        box.pack_start(haut, False, False, 0)
+        self.msg = ""
+        self.zone = Gtk.DrawingArea(); self.zone.set_size_request(700, 370)
+        self.zone.add_events(Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.zone.connect("draw", self.dessine)
+        self.zone.connect("motion-notify-event", self.survol)
+        self.zone.connect("button-press-event", self.clic)
+        self.pile.add_titled(self.zone, "clavier", "Clavier")
+        self.liste = Gtk.VBox(spacing=4); self.liste.set_margin_start(24); self.liste.set_margin_end(24)
+        defil = Gtk.ScrolledWindow(); defil.set_size_request(700, 370); defil.add(self.liste)
+        self.pile.add_titled(defil, "groupes", "Par groupe")
+        box.pack_start(self.pile, False, False, 8)
+        self.info = Gtk.Label(); self.info.set_xalign(0); self.info.set_margin_start(24)
+        self.info.set_line_wrap(True); self.info.set_max_width_chars(90); self.info.set_selectable(False)
+        box.pack_start(self.info, True, True, 8)
+        bas = Gtk.Button(label="Tout réinitialiser (supprimer mes changements)")
+        bas.connect("clicked", self.reinit); bas.set_margin_start(24); bas.set_margin_bottom(10)
+        bas.set_halign(Gtk.Align.START); box.pack_start(bas, False, False, 0)
+        self.connect("key-press-event", self.touche)
+        self.connect("destroy", Gtk.main_quit)
+        self.groupes(); self.maj_info()
+
+    def liens(self, t):
+        _, _, _, _, code, _, ks = t
+        return [b for b in self.binds if (b["keycode"] == code and b["key"] == "") or (b["key"] and b["key"] in ks)]
+
+    def echelle(self):
+        a = self.zone.get_allocation()
+        return min((a.width - 30) / 16.9, 62), 15
+
+    def dessine(self, w, cr):
+        u, m = self.echelle()
+        for t in self.touches:
+            x, y, tw, th, code, lab, ks = t
+            n = [b for b in self.liens(t) if b["modmask"] == self.mask]
+            actif = MODKEY.get(code) and MODS[MODKEY[code]] & self.mask
+            col = ACC if n else (SEL if actif else KEY)
+            Gdk.cairo_set_source_rgba(cr, rgba(col))
+            px, py, pw, ph = m + x * u * 1.0, m + y * u * 1.08, tw * u - 4, u - 4
+            cr.rectangle(px, py, pw, ph); cr.fill()
+            if t is self.hover or actif or (self.res and any(b in self.res for b in self.liens(t))):
+                cr.set_source_rgba(1, 1, 1, 1); cr.set_line_width(2); cr.rectangle(px, py, pw, ph); cr.stroke()
+            Gdk.cairo_set_source_rgba(cr, rgba(BG if n else FG))
+            cr.select_font_face("JetBrainsMono Nerd Font"); cr.set_font_size(u * 0.32)
+            e = cr.text_extents(lab)
+            cr.move_to(px + (pw - e.width) / 2 - e.x_bearing, py + ph / 2 + e.height / 2 - (e.height + e.y_bearing) + 2)
+            cr.show_text(lab)
+        return False
+
+    def trouve(self, ev):
+        u, m = self.echelle()
+        for t in self.touches:
+            x, y, tw, th, *_ = t
+            if m + x * u <= ev.x <= m + x * u + tw * u and m + y * u * 1.08 <= ev.y <= m + y * u * 1.08 + u:
+                return t
+        return None
+
+    def survol(self, w, ev):
+        t = self.trouve(ev)
+        if t is not self.hover:
+            self.hover = t; self.maj_info(); self.zone.queue_draw()
+
+    def clic(self, w, ev):
+        t = self.trouve(ev)
+        if not t:
+            return
+        if t[4] in MODKEY:
+            self.pousse_mask(self.mask ^ MODS[MODKEY[t[4]]])
+        elif self.deplace:
+            self.pose(t)
+        else:
+            self.ouvre(t)
+
+    def bascule(self, b, v):
+        if self.sync:
+            return
+        self.mask = (self.mask | v) if b.get_active() else (self.mask & ~v)
+        self.maj_info(); self.zone.queue_draw()
+
+    def pousse_mask(self, m):
+        self.sync, self.mask = True, m
+        for v, b in self.tb.items():
+            b.set_active(bool(v & m))
+        self.sync = False
+        self.maj_info(); self.zone.queue_draw()
+
+    def cherche(self, e):
+        self.q = e.get_text().strip().casefold()
+        self.res = [b for b in self.binds if self.q and self.q in (b["description"] or "").casefold()]
+        self.groupes(); self.maj_info(); self.zone.queue_draw()
+
+    def va_au_premier(self, e):
+        if self.res:
+            self.pousse_mask(self.res[0]["modmask"])
+
+    def dit(self, txt):
+        self.msg = txt; self.maj_info()
+        GLib.timeout_add_seconds(7, lambda: (setattr(self, "msg", ""), self.maj_info(), False)[2])
+
+    def touche(self, w, e):
+        if e.keyval == Gdk.KEY_Escape:
+            if self.deplace:
+                self.deplace = None; self.maj_info()
+            else:
+                self.destroy()
+
+    def applique(self, ops, msg="Enregistré."):
+        ecris(ops)
+        self.binds = charge(); self.cherche_maj(); self.groupes(); self.zone.queue_draw(); self.dit("✔ " + msg)
+
+    def groupes(self):
+        for c in self.liste.get_children():
+            c.destroy()
+        noms = {t[4]: t[5] for t in self.touches}
+        par = {}
+        for b in self.binds:
+            if b["key"].startswith(("mouse", "switch")) or (self.q and self.q not in (b["description"] or "").casefold()):
+                continue
+            par.setdefault(groupe_de(b["description"]), []).append(b)
+        for nom in [g[0] for g in GROUPES] + ["Applications"]:
+            lst = sorted(par.get(nom, []), key=lambda b: (b["modmask"], b["key"], b["keycode"]))
+            if not lst:
+                continue
+            t = Gtk.Label(xalign=0); t.set_markup(f'<span foreground="{ACC}" size="13000" weight="bold">{nom} ({len(lst)})</span>')
+            t.set_margin_top(10); self.liste.pack_start(t, False, False, 0)
+            for b in lst:
+                cle = b["key"] or noms.get(b["keycode"], f"code:{b['keycode']}")
+                ligne = Gtk.HBox(spacing=8)
+                c = Gtk.Label(xalign=0); c.set_width_chars(30)
+                c.set_markup(f"<tt><b>{GLib_esc(nom_mods(b['modmask']).replace('(aucun)', '').strip(' +') + (' + ' if b['modmask'] else '') + cle)}</b></tt>")
+                ligne.pack_start(c, False, False, 0)
+                ligne.pack_start(Gtk.Label(label=b["description"] or b["arg"], xalign=0), True, True, 0)
+                bm, bs = Gtk.Button(label="Déplacer…"), Gtk.Button(label="Supprimer")
+                bm.connect("clicked", lambda _, b=b: (self.pile.set_visible_child_name("clavier"), self.debute(b)))
+                bs.connect("clicked", lambda _, b=b: self.supprime(b))
+                ligne.pack_start(bm, False, False, 0); ligne.pack_start(bs, False, False, 0)
+                self.liste.pack_start(ligne, False, False, 0)
+        self.liste.show_all()
+
+    def cherche_maj(self):
+        self.res = [b for b in self.binds if self.q and self.q in (b["description"] or "").casefold()]
+
+    def erreur(self, txt):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
+                              buttons=Gtk.ButtonsType.CLOSE, text=txt)
+        d.run(); d.destroy()
+
+    def occupe(self, c):
+        return any(canon(combo_de(b)) == canon(c) for b in self.binds)
+
+    def pose(self, t):
+        """Fin d'un déplacement : la touche cliquée + les modificateurs choisis."""
+        b, self.deplace = self.deplace, None
+        new, old = combo(self.mask, cle_de(t)), combo_de(b)
+        if canon(new) != canon(old):
+            ops = ops_lis()
+            if self.occupe(new):
+                retire(ops, new)
+            for o in ops:
+                if o["t"] == "bind" and canon(o["keys"]) == canon(old):
+                    o["keys"] = new; break
+                if o["t"] == "move" and canon(o["to"]) == canon(old):
+                    o["to"] = new; break
+            else:
+                ops.append({"t": "move", "from": old, "to": new})
+            self.applique(ops, f"Déplacé : {old} → {new}")
+        else:
+            self.maj_info()
+
+    def ouvre(self, t):
+        d = Gtk.Dialog(title=f"Touche {t[5]}", transient_for=self, modal=True)
+        d.add_button("Fermer", Gtk.ResponseType.CLOSE)
+        d.set_default_size(620, 100)
+        box = d.get_content_area(); box.set_spacing(6); box.set_margin_start(12); box.set_margin_end(12)
+        liens = sorted(self.liens(t), key=lambda b: b["modmask"])
+        box.add(Gtk.Label(label=f"Raccourcis sur la touche {t[5]} :" if liens else f"Aucun raccourci sur {t[5]}.", xalign=0))
+        for b in liens:
+            ligne = Gtk.HBox(spacing=6)
+            ligne.pack_start(Gtk.Label(label=f"{nom_mods(b['modmask'])} : {b['description'] or b['arg']}", xalign=0), True, True, 0)
+            bm, bs = Gtk.Button(label="Déplacer…"), Gtk.Button(label="Supprimer")
+            bm.connect("clicked", lambda _, b=b: (d.destroy(), self.debute(b)))
+            bs.connect("clicked", lambda _, b=b: (d.destroy(), self.supprime(b)))
+            ligne.pack_start(bm, False, False, 0); ligne.pack_start(bs, False, False, 0)
+            box.add(ligne)
+        nouv = combo(self.mask, cle_de(t))
+        box.add(Gtk.Separator())
+        box.add(Gtk.Label(label=f"Nouveau raccourci : {nouv}" + ("   (remplacera l'existant)" if self.occupe(nouv) else ""), xalign=0))
+        desc, cmd = Gtk.Entry(placeholder_text="Description (ex. Ouvrir le navigateur)"), Gtk.Entry(placeholder_text="Commande (ex. firefox)")
+        apps = sorted((a for a in Gio.AppInfo.get_all() if a.should_show()), key=lambda a: a.get_name().casefold())
+        choix = Gtk.ComboBoxText(); choix.append_text("Choisir une application installée (facultatif)"); choix.set_active(0)
+        for a in apps:
+            choix.append_text(a.get_name())
+        def remplit(c):
+            i = c.get_active()
+            if i > 0:
+                a = apps[i - 1]
+                desc.set_text("Ouvrir " + a.get_name()); cmd.set_text("gtk-launch " + a.get_id().removesuffix(".desktop"))
+        choix.connect("changed", remplit)
+        ok = Gtk.Button(label="Créer le raccourci"); ok.get_style_context().add_class("suggested-action")
+        cmd.connect("activate", lambda _: ok.clicked())
+        ok.connect("clicked", lambda _: (d.destroy(), self.cree(nouv, desc.get_text().strip(), cmd.get_text().strip())))
+        box.add(choix); box.add(desc); box.add(cmd); box.add(ok)
+        d.show_all(); d.run(); d.destroy()
+
+    def debute(self, b):
+        self.deplace = b; self.maj_info()
+
+    def supprime(self, b):
+        ops = ops_lis(); retire(ops, combo_de(b)); self.applique(ops, f"Supprimé : {combo_de(b)}")
+
+    def cree(self, nouv, desc, cmd):
+        if not cmd:
+            return self.erreur("La commande est vide.")
+        ops = ops_lis()
+        if self.occupe(nouv):
+            retire(ops, nouv)
+        ops.append({"t": "bind", "keys": nouv, "desc": desc or cmd, "cmd": cmd})
+        self.applique(ops, f"Créé : {nouv}")
+
+    def reinit(self, _):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                              buttons=Gtk.ButtonsType.YES_NO, text="Supprimer tous vos changements de raccourcis ?")
+        if d.run() == Gtk.ResponseType.YES:
+            d.destroy(); self.applique([], "Tous vos changements sont supprimés.")
+        else:
+            d.destroy()
+
+    def maj_info(self):
+        if self.msg and not self.deplace:
+            txt = GLib_esc(self.msg)
+        elif self.q and not self.deplace:
+            txt = (f"{len(self.res)} résultat(s) pour « {GLib_esc(self.q)} » (Entrée : afficher la combinaison du premier)\n" +
+                   "\n".join(f"{nom_mods(b['modmask'])} + {GLib_esc(b['key'] or 'code:' + str(b['keycode']))} : {GLib_esc(b['description'])}"
+                             for b in self.res[:12]))
+        elif self.deplace:
+            txt = (f"Déplacer <b>{GLib_esc(self.deplace['description'])}</b> ({nom_mods(self.deplace['modmask'])}) : "
+                   f"réglez Super, Ctrl, Alt, Maj puis cliquez la nouvelle touche. Échap annule.<br/>"
+                   f"Combinaison choisie : <b>{nom_mods(self.mask)}</b>").replace("<br/>", "\n")
+        elif self.hover:
+            lignes = sorted(self.liens(self.hover), key=lambda b: b["modmask"])
+            txt = f"<b>{self.hover[5]}</b>\n" + "\n".join(
+                f"{nom_mods(b['modmask'])} : {GLib_esc(b['description'] or b['arg'])}" for b in lignes
+            ) if lignes else f"<b>{self.hover[5]}</b> : aucun raccourci"
+        else:
+            aff = {id(t) for t in self.touches for b in self.liens(t) if b["modmask"] == self.mask}
+            speciaux = [b for b in self.binds if b["modmask"] == self.mask and (
+                b["key"].startswith(("XF86", "mouse", "switch")))]
+            txt = (f"Combinaison : <b>{nom_mods(self.mask)}</b>  -  {len(aff)} touches liées. "
+                   "Cliquez une touche pour ajouter, déplacer ou supprimer un raccourci. Survolez pour le détail.")
+            if speciaux:
+                txt += "\n\nTouches spéciales : " + " | ".join(
+                    f"{b['key']} : {GLib_esc(b['description'])}" for b in speciaux[:14])
+        self.info.set_markup(f'<span foreground="{FG}" size="12000">{txt}</span>')
+
+
+def GLib_esc(s):
+    return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+import sys
+w = App(); w.show_all()
+if "groupes" in sys.argv[1:]:  # omarchy-clavier groupes : ouvre directement la vue par groupe
+    w.pile.set_visible_child_name("groupes")
+Gtk.main()

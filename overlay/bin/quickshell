@@ -1,0 +1,43 @@
+#!/bin/bash
+# omarchy-mint — lanceur de quickshell pour la session Omarchy.
+#
+# Remplace, dans le PATH de la session Omarchy uniquement (/opt/omarchy/bin en
+# tête), la commande `quickshell` qu'Omarchy appelle (omarchy-launch-shell,
+# omarchy-restart-shell…). `qs` est un lien vers ce fichier.
+#
+# - exécute le binaire isolé /opt/omarchy/quickshell/<version>/bin/quickshell, dont
+#   le RUNPATH pointe déjà vers /opt/omarchy/qt/<version>/lib : aucun
+#   LD_LIBRARY_PATH, aucune variable Qt globale, binaire non modifié ;
+# - retire, pour ce seul processus, les variables Qt qui pourraient faire charger
+#   au Qt isolé des plugins ou modules QML du Qt système (héritage JaKooLit
+#   notamment) ;
+# - ne garde QT_QPA_PLATFORMTHEME que si le Qt isolé fournit ce plugin ;
+# - refuse de tourner hors de la session Omarchy (OMARCHY_MINT_SESSION=1), sauf
+#   pour les tests explicites (OMARCHY_MINT_ALLOW_OUTSIDE_SESSION=1).
+
+set -euo pipefail
+
+QUICKSHELL_VERSION="0.3.1"
+QT_VERSION="6.11.3"
+QS_BIN="/opt/omarchy/quickshell/$QUICKSHELL_VERSION/bin/quickshell"
+QT_PLUGINS="/opt/omarchy/qt/$QT_VERSION/plugins"
+
+if [[ ${OMARCHY_MINT_SESSION:-} != 1 && ${OMARCHY_MINT_ALLOW_OUTSIDE_SESSION:-} != 1 ]]; then
+  echo "omarchy-mint : ${0##*/} n'est utilisable que dans la session Omarchy." >&2
+  exit 1
+fi
+
+if [[ ! -x $QS_BIN ]]; then
+  echo "omarchy-mint : quickshell introuvable ($QS_BIN)." >&2
+  exit 127
+fi
+
+unset LD_LIBRARY_PATH QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH \
+  QML_IMPORT_PATH QML2_IMPORT_PATH QT_STYLE_OVERRIDE QT_QUICK_CONTROLS_STYLE
+
+if [[ -n ${QT_QPA_PLATFORMTHEME:-} ]] &&
+  [[ ! -e $QT_PLUGINS/platformthemes/libq${QT_QPA_PLATFORMTHEME}.so ]]; then
+  unset QT_QPA_PLATFORMTHEME
+fi
+
+exec "$QS_BIN" "$@"

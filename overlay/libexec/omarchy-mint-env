@@ -1,0 +1,41 @@
+# shellcheck shell=sh
+# omarchy-mint — environnement de la session Omarchy (fragment POSIX sh).
+#
+# Source unique des variables propres à la session Omarchy. Destiné à être
+# sourcé par /opt/omarchy/libexec/omarchy-mint-session (lanceur de la session
+# LightDM) ; la configuration Hyprland (~/.config/hypr-omarchy/mint.lua) définit
+# les mêmes valeurs pour les processus lancés par Hyprland.
+#
+# N'est lu par AUCUNE autre session : rien dans /etc/profile.d, /etc/environment,
+# ~/.profile, ~/.config/environment.d ni ~/.config/uwsm/env (lus par toutes les
+# sessions ou toutes les sessions uwsm).
+
+OMARCHY_MINT_PREFIX=/opt/omarchy
+OMARCHY_MINT_UPSTREAM_VERSION=v4.0.4
+
+export OMARCHY_MINT_SESSION=1
+export OMARCHY_PATH="$OMARCHY_MINT_PREFIX/upstream/$OMARCHY_MINT_UPSTREAM_VERSION"
+
+# PATH : couche Mint, puis Omarchy upstream, puis le PATH hérité, sans doublon.
+omm_path=$OMARCHY_MINT_PREFIX/bin:$OMARCHY_PATH/bin
+omm_rest=$PATH
+while [ -n "$omm_rest" ]; do
+  omm_entry=${omm_rest%%:*}
+  case ":$omm_path:" in
+    *":$omm_entry:"*) ;;
+    *) [ -n "$omm_entry" ] && omm_path=$omm_path:$omm_entry ;;
+  esac
+  case $omm_rest in
+    *:*) omm_rest=${omm_rest#*:} ;;
+    *) omm_rest= ;;
+  esac
+done
+export PATH="$omm_path"
+unset omm_path omm_rest omm_entry
+
+# Polices : alias Omarchy (monospace = JetBrainsMono Nerd Font…) et choix de
+# omarchy-font-set, limités à cette session. Le fichier inclut la configuration
+# système, qui charge elle-même ~/.config/fontconfig : rien n'y est écrit.
+if [ -f "$HOME/.config/omarchy/fontconfig/fonts.conf" ]; then
+  export FONTCONFIG_FILE="$HOME/.config/omarchy/fontconfig/fonts.conf"
+fi

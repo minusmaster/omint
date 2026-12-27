@@ -1,0 +1,16 @@
+#!/bin/bash
+# omarchy-mint (tests) : FAUX Hyprland, lancé par le VRAI /usr/bin/start-hyprland dans
+# test-real-uwsm.sh. Ne démarre aucun compositeur. Enregistre ses arguments, ceux de son
+# parent (start-hyprland), son PATH et son environnement dans $XDG_RUNTIME_DIR/fake-hyprland/.
+if [[ ${1:-} == --version-json ]]; then cat "$(dirname "$(readlink -f "$0")")/version.json"; exit 0; fi
+L="${XDG_RUNTIME_DIR:?}/fake-hyprland"; mkdir -p "$L"
+printf '%s\n' "$@" > "$L/hyprland.argv"
+tr '\0' '\n' < "/proc/$PPID/cmdline" > "$L/parent.argv"
+printf '%s\n' "$PATH" > "$L/hyprland.path"
+env > "$L/hyprland.env"
+# Comme Hyprland : variables attendues par uwsm (plugin start_hyprland), puis disponibilité.
+systemctl --user set-environment HYPRLAND_INSTANCE_SIGNATURE=faux WAYLAND_DISPLAY=wayland-faux
+systemd-notify --ready
+echo started > "$L/state"
+trap 'echo stopped > "$L/state"; exit 0' TERM INT HUP
+while :; do sleep 1; done

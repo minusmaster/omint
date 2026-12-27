@@ -1,0 +1,90 @@
+--- a/bin/omarchy-battery-status
++++ b/bin/omarchy-battery-status
+@@ -2,6 +2,22 @@
+ 
+ # omarchy:summary=Returns a formatted battery status string with percentage and power draw/charge.
+ # omarchy:args=[--shell]
++#
++# omarchy-mint — remplace bin/omarchy-battery-status d'Omarchy v4.0.4.
++# L'original ne lit que la première batterie (« upower -e | grep BAT | head -1 ») : sur un
++# ThinkPad à deux batteries (X250 : BAT0 interne, BAT1 externe), le panneau d'énergie montrait
++# BAT0 pleine (« holding », 0 W, 16 Wh, aucune durée) pendant que BAT1 se chargeait. Ici :
++# - pourcentage, état, capacité et durée viennent de DisplayDevice, l'agrégat d'UPower que
++#   la barre utilise déjà (une seule batterie : mêmes valeurs qu'avant) ;
++# - la puissance est la somme des power_now de toutes les BAT* ;
++# - upower est lu en LC_ALL=C : en locale fr, « 1,1 hours » donnait « 1h » au lieu de « 1h 6m » ;
++# - le nombre de cycles n'est affiché que si le noyau en fournit un (> 0) : le X250 renvoie
++#   cycle_count = 0, qui n'est pas une vraie valeur.
++
++# - LC_NUMERIC=C pour tous les calculs : mawk (awk par défaut de Mint) écrit et lit les décimaux
++#   selon la locale (« 30,5 » en fr) et cassait la somme des puissances et les durées ; gawk,
++#   présent sur le X250, utilise toujours le point (relevé sur une 2e machine, 2026-10-08).
++export LC_NUMERIC=C
+ 
+ shell_output=false
+ power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
+@@ -18,10 +34,13 @@
+     ;;
+ esac
+ 
+-battery=$(upower -e 2>/dev/null | grep BAT | head -n 1)
+-[[ -z $battery ]] && exit 0
++batteries=$(LC_ALL=C upower -e 2>/dev/null | grep BAT)
++[[ -z $batteries ]] && exit 0
+ 
+-battery_info=$(upower -i "$battery")
++battery=$(LC_ALL=C upower -e 2>/dev/null | grep -m1 '/DisplayDevice$')
++[[ -n $battery ]] || battery=$(head -n 1 <<<"$batteries")
++
++battery_info=$(LC_ALL=C upower -i "$battery")
+ 
+ percentage=$(awk '/percentage/ { print int($2); exit }' <<<"$battery_info")
+ capacity=$(awk '/energy-full:/ { printf "%d", $2; exit }' <<<"$battery_info")
+@@ -42,19 +61,25 @@
+   exit
+ }' <<<"$battery_info")
+ power_rate_raw=$(awk '/energy-rate/ { print $2; exit }' <<<"$battery_info")
+-native_path=$(awk '/native-path/ { print $2; exit }' <<<"$battery_info")
+-battery_path="$power_supply_path/$native_path"
+ 
+ # UPower's energy-rate can lag the kernel telemetry by tens of seconds. Use
+ # the instantaneous sysfs reading when available so the open panel stays live.
+-if [[ -r $battery_path/power_now ]]; then
+-  power_rate_raw=$(awk -v microwatts="$(<"$battery_path/power_now")" 'BEGIN { print microwatts / 1000000 }')
+-elif [[ -r $battery_path/current_now && -r $battery_path/voltage_now ]]; then
+-  power_rate_raw=$(awk \
+-    -v microamps="$(<"$battery_path/current_now")" \
+-    -v microvolts="$(<"$battery_path/voltage_now")" \
+-    'BEGIN { print microamps * microvolts / 1000000000000 }')
+-fi
++# omarchy-mint : somme sur toutes les batteries (DisplayDevice n'a pas de native-path).
++sysfs_rate=""
++for battery_path in "$power_supply_path"/BAT*; do
++  if [[ -r $battery_path/power_now ]]; then
++    rate=$(awk -v microwatts="$(<"$battery_path/power_now")" 'BEGIN { print microwatts / 1000000 }')
++  elif [[ -r $battery_path/current_now && -r $battery_path/voltage_now ]]; then
++    rate=$(awk \
++      -v microamps="$(<"$battery_path/current_now")" \
++      -v microvolts="$(<"$battery_path/voltage_now")" \
++      'BEGIN { print microamps * microvolts / 1000000000000 }')
++  else
++    continue
++  fi
++  sysfs_rate=$(awk -v a="${sysfs_rate:-0}" -v b="$rate" 'BEGIN { print a + b }')
++done
++[[ -n $sysfs_rate ]] && power_rate_raw=$sysfs_rate
+ 
+ power_rate=$(awk -v rate="${power_rate_raw:-0}" 'BEGIN {
+   rounded = sprintf("%.1f", rate)
+@@ -107,9 +132,9 @@
+   printf 'size\t%s\n' "${capacity}Wh"
+   printf 'time\t%s\n' "$time_remaining"
+ 
+-  cycles=$(cat "$power_supply_path"/BAT*/cycle_count 2>/dev/null | head -1)
++  cycles=$(cat "$power_supply_path"/BAT*/cycle_count 2>/dev/null | sort -n | tail -1)
+ 
+-  [[ -n $cycles ]] && printf 'cycles\t%s\n' "$cycles"
++  [[ -n $cycles && $cycles -gt 0 ]] && printf 'cycles\t%s\n' "$cycles"
+ 
+   if [[ -n $threshold_end ]]; then
+     if [[ -n $threshold_start && $threshold_start != $threshold_end ]]; then

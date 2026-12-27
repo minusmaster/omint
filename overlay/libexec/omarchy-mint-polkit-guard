@@ -1,0 +1,91 @@
+#!/bin/bash
+# omarchy-mint — rattrapage de l'agent polkit du shell Omarchy (session Omarchy seulement).
+#
+# Usage : omarchy-mint-polkit-guard <PID du lanceur>
+#   Lancé en arrière-plan par omarchy-mint-session ; s'arrête quand ce PID disparaît.
+#
+# Pourquoi (seconde session réelle, 2026-09-27) : le shell Omarchy (plugin omarchy.polkit,
+# type PolkitAgent de Quickshell 0.3.1) enregistre son agent auprès de polkitd UNE seule fois,
+# au démarrage du processus, et ne réessaie jamais (PolkitAgentImpl : enregistrement dans le
+# constructeur, échec seulement journalisé). Le shell tourne dans l'unité uwsm, hors session
+# logind : polkit l'enregistre pour la session d'AFFICHAGE de l'utilisateur. Si une autre
+# session graphique était la session d'affichage au démarrage et avait déjà un agent
+# (ex. JaKooLit + polkit-mate), l'enregistrement échoue (« An authentication agent already
+# exists for the given subject ») et la session Omarchy reste sans agent, même après la
+# fermeture de l'autre session.
+#
+# Ce que fait ce garde : quand le shell EN COURS a journalisé cet échec définitif et que la
+# session d'affichage est devenue celle d'Omarchy ($XDG_SESSION_ID), il relance le shell avec
+# la commande upstream omarchy-restart-shell (nouveau processus = nouvel agent). Au plus
+# 3 relances par session ; aucune relance tant que la session d'affichage est une autre.
+# Il ne tue jamais un agent tiers (polkitd refuse de toute façon un second agent pour une
+# même session), n'écrit aucune configuration, ne regarde que les processus de l'unité uwsm
+# de SA session (gestionnaire systemd de $XDG_RUNTIME_DIR).
+#
+# Variable facultative : OMARCHY_MINT_POLKIT_GUARD_INTERVAL (secondes, défaut 5).
+
+set -uo pipefail
+
+parent=${1:?Usage : omarchy-mint-polkit-guard <PID du lanceur>}
+interval=${OMARCHY_MINT_POLKIT_GUARD_INTERVAL:-5}
+max_restarts=3
+unit='wayland-wm@start\x2dhyprland.service'
+failure_marker='failed to register listener'
+
+log() {
+  echo "omarchy-mint polkit-guard : $*" >&2
+  command -v logger >/dev/null && logger -t omarchy-mint-polkit-guard -- "$*"
+  return 0
+}
+
+[[ ${OMARCHY_MINT_SESSION:-} == 1 ]] || exit 0
+session_id=${XDG_SESSION_ID:-}
+if [[ -z $session_id ]]; then
+  log "XDG_SESSION_ID absent : garde inactif"
+  exit 0
+fi
+user=$(id -un)
+
+# Processus du shell Omarchy de CETTE session : quickshell dans le cgroup de l'unité uwsm.
+shell_pids() {
+  local cg
+  cg=$(systemctl --user show -p ControlGroup --value "$unit" 2>/dev/null) || return 0
+  [[ -n $cg ]] || return 0
+  pgrep --cgroup "$cg" -x quickshell 2>/dev/null || true
+}
+
+registration_failed() { # $1 = PID du shell ; échec DÉFINITIF pour ce processus
+  local n
+  n=$(journalctl --user -q --no-pager -o cat -t omarchy-shell "_PID=$1" 2>/dev/null | grep -c -- "$failure_marker")
+  ((${n:-0} > 0))
+}
+
+display_session() { loginctl show-user "$user" -p Display --value 2>/dev/null || true; }
+
+restarts=0
+declare -A done_pids=()
+waiting_logged=0
+while kill -0 "$parent" 2>/dev/null; do
+  for pid in $(shell_pids); do
+    [[ -n ${done_pids[$pid]:-} ]] && continue
+    registration_failed "$pid" || continue
+    if [[ $(display_session) != "$session_id" ]]; then
+      ((waiting_logged)) || log "agent polkit du shell (PID $pid) non enregistré ; la session d'affichage n'est pas la session Omarchy ($session_id) : attente"
+      waiting_logged=1
+      continue
+    fi
+    done_pids[$pid]=1
+    if ((restarts >= max_restarts)); then
+      log "agent polkit toujours non enregistré après $restarts relances du shell : abandon (un autre agent existe-t-il dans la session $session_id ?)"
+      continue
+    fi
+    restarts=$((restarts + 1))
+    log "agent polkit du shell (PID $pid) non enregistré ; session d'affichage = $session_id : relance du shell ($restarts/$max_restarts)"
+    sig=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p')
+    HYPRLAND_INSTANCE_SIGNATURE=${sig:-${HYPRLAND_INSTANCE_SIGNATURE:-}} omarchy-restart-shell ||
+      log "omarchy-restart-shell a échoué"
+    waiting_logged=0
+  done
+  sleep "$interval"
+done
+exit 0

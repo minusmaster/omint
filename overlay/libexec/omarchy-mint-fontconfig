@@ -1,0 +1,57 @@
+#!/bin/bash
+# omarchy-mint — configuration fontconfig propre à la session Omarchy.
+#
+# Usage : omarchy-mint-fontconfig [dossier]   (défaut : ~/.config/omarchy/fontconfig)
+#
+# Sur Arch, Omarchy installe 50-omarchy.conf dans /etc/fonts/conf.d : ses alias
+# (sans-serif, serif, monospace = JetBrainsMono Nerd Font…) s'appliquent à la
+# position 50, avant 60-latin et suivants. L'ordre compte : inclus APRÈS toute la
+# configuration système, ces alias ne s'appliquent plus (vérifié avec fc-match).
+#
+# Sans toucher à /etc/fonts ni à ~/.config/fontconfig, ce script construit :
+#   <dossier>/fonts.conf  copie de /etc/fonts/fonts.conf dont l'unique
+#                         <include>conf.d</include> est remplacé par <dossier>/conf.d ;
+#   <dossier>/conf.d/     liens vers chaque règle de /etc/fonts/conf.d, plus
+#                         50-omarchy.conf à sa place. Le choix de omarchy-font-set
+#                         (50-omarchy-font-override.conf, fichier ordinaire) se
+#                         place juste AVANT 50-omarchy.conf dans l'ordre de
+#                         fontconfig (tri octet par octet : « - » < « . ») : la
+#                         police choisie est ajoutée devant « monospace », que
+#                         50-omarchy.conf remplace ensuite (mode assign). Placée
+#                         après, elle ne trouverait plus « monospace » (vérifié).
+# La session Omarchy désigne <dossier>/fonts.conf par FONTCONFIG_FILE. Relancé à
+# chaque ouverture de session, il suit les mises à jour des polices du système.
+# Idempotent : seuls les liens de <dossier>/conf.d sont recréés.
+
+set -euo pipefail
+
+die() { echo "omarchy-mint-fontconfig : $*" >&2; exit 1; }
+
+target="${1:-$HOME/.config/omarchy/fontconfig}"
+omarchy_path="${OMARCHY_PATH:?OMARCHY_PATH non défini}"
+system_conf=/etc/fonts/fonts.conf
+system_confd=/etc/fonts/conf.d
+omarchy_conf="$omarchy_path/default/fontconfig/conf.avail/50-omarchy.conf"
+include_line='<include ignore_missing="yes">conf.d</include>'
+
+[[ -f $system_conf && -d $system_confd ]] || die "configuration système introuvable"
+[[ -f $omarchy_conf ]] || die "alias Omarchy introuvables : $omarchy_conf"
+[[ $(grep -cF "$include_line" "$system_conf") -eq 1 ]] ||
+  die "structure inattendue de $system_conf (une seule ligne « $include_line » attendue)"
+[[ $target == /* ]] || die "le dossier doit être absolu : $target"
+
+confd="$target/conf.d"
+mkdir -p "$confd"
+
+# Seuls les liens sont régénérés ; le choix de police (fichier ordinaire) est conservé.
+find "$confd" -mindepth 1 -maxdepth 1 -type l -delete
+for rule in "$system_confd"/*.conf; do
+  [[ -e $rule ]] || continue
+  ln -s "$rule" "$confd/${rule##*/}"
+done
+ln -sfn "$omarchy_conf" "$confd/50-omarchy.conf"
+
+tmp=$(mktemp "$target/fonts.conf.XXXXXX")
+sed "s#$include_line#<include ignore_missing=\"yes\">$confd</include>#" "$system_conf" >"$tmp"
+grep -qF "<include ignore_missing=\"yes\">$confd</include>" "$tmp" || { rm -f "$tmp"; die "substitution impossible"; }
+mv "$tmp" "$target/fonts.conf"

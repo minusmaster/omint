@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# omarchy:summary=Launch Spotify or start its installer when missing.
+#
+# omarchy-mint — remplace bin/omarchy-launch-spotify d'Omarchy v4.0.4. Sans Spotify,
+# l'original ouvre son installateur Arch (inutilisable sous Linux Mint) ; ici, le
+# raccourci « Music » (SUPER+SHIFT+M) ouvre alors le lecteur de musique de Mint,
+# Rhythmbox (ou lui redonne le focus). Spotify installé : comportement d'origine.
+
+set -e
+
+WINDOW_ADDRESS=$(hyprctl clients -j | jq -r '.[]|select((.class|test("\\bspotify\\b";"i")) or (.title|test("\\bspotify\\b";"i")))|.address' | head -n1)
+
+if [[ -n $WINDOW_ADDRESS ]]; then
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 || hyprctl dispatch focuswindow "address:$WINDOW_ADDRESS"
+elif [[ -x /usr/bin/spotify ]]; then
+  exec setsid uwsm-app -- /usr/bin/spotify
+else
+  exec omarchy-launch-or-focus rhythmbox "uwsm-app -- rhythmbox"
+fi

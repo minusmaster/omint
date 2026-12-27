@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Écrans
+Comment=Placer les écrans, résolution, échelle, rotation
+Exec=omarchy-ecrans
+Icon=preferences-desktop-display
+Categories=Settings;

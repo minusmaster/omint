@@ -1,0 +1,10 @@
+[Unit]
+Description=Profil portable ou poste fixe (Omarchy)
+After=local-fs.target systemd-logind.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/omarchy/libexec/omarchy-profil
+
+[Install]
+WantedBy=multi-user.target

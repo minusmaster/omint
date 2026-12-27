@@ -1,0 +1,10 @@
+#!/bin/bash
+# omarchy:summary=Calculator (omarchy-mint: GNOME Calculator)
+# omarchy:hidden=true
+#
+# omarchy-mint — « omacalc » (calculatrice d'Omarchy, absente de Linux Mint) est appelé
+# par les raccourcis SUPER+CTRL+Q et XF86Calculator (default/hypr/bindings/utilities.lua).
+# La couche Mint le fait pointer vers la calculatrice de Mint, GNOME Calculator.
+# Présent seulement dans /opt/omarchy/bin (PATH de la session Omarchy).
+
+exec setsid uwsm-app -- gnome-calculator "$@"

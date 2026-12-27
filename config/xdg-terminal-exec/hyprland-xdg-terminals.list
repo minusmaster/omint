@@ -1,0 +1,9 @@
+# omarchy-mint : terminal de la session Omarchy pour xdg-terminal-exec (bureau « Hyprland »).
+# Même mécanisme qu'Omarchy upstream (default/xdg-terminal-exec/hyprland-xdg-terminals.list),
+# avec les identifiants de foot : foot.desktop (Mint 27), org.codeberg.dnkl.foot.desktop (Mint 22.3).
+# Déployé dans ~/.config/hyprland-xdg-terminals.list : xdg-terminal-exec lit les listes propres
+# au bureau de ~/.config AVANT ~/.config/xdg-terminals.list (partagée avec Cinnamon, non
+# modifiée). xdg-terminal-exec n'existe que dans /opt/omarchy/bin (PATH de la seule session
+# Omarchy) ; Cinnamon lit X-Cinnamon-xdg-terminals.list.
+foot.desktop
+org.codeberg.dnkl.foot.desktop

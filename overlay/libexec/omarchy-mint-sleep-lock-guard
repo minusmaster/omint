@@ -1,0 +1,53 @@
+#!/bin/bash
+# omarchy-mint — verrouillage avant la mise en veille (session Omarchy seulement).
+#
+# Usage : omarchy-mint-sleep-lock-guard <PID du lanceur>
+#   Lancé en arrière-plan par omarchy-mint-session ; s'arrête quand ce PID disparaît.
+#
+# Upstream (Omarchy v4.0.4), le verrouillage avant veille passe par l'unité utilisateur
+# omarchy-sleep-lock.service : ExecStart=/usr/bin/omarchy-system-sleep-monitor (chemin Arch,
+# absent ici), Restart=always, activée pour toutes les sessions graphiques. Sous Mint, aucune
+# unité n'est activée (isolation de Cinnamon) : ce garde tient ce rôle pendant la seule
+# session Omarchy, avec le moniteur d'upstream inchangé ($OMARCHY_PATH/bin) :
+#   systemd-inhibit --what=sleep --mode=delay … → PrepareForSleep (logind) →
+#   omarchy-system-sleep-lock (demande le verrouillage au shell et attend l'état « secure »).
+# Le moniteur s'arrête après chaque mise en veille : il est relancé (comme Restart=always,
+# RestartSec=2). À la fin de la session, son groupe de processus est arrêté (le verrou
+# d'inhibition est rendu). Aucune unité, aucun fichier écrit, aucune configuration globale.
+#
+# Variable facultative : OMARCHY_MINT_SLEEP_GUARD_RESTART (secondes, défaut 2).
+
+set -uo pipefail
+
+parent=${1:?Usage : omarchy-mint-sleep-lock-guard <PID du lanceur>}
+restart_delay=${OMARCHY_MINT_SLEEP_GUARD_RESTART:-2}
+
+log() {
+  echo "omarchy-mint sleep-lock-guard : $*" >&2
+  command -v logger >/dev/null && logger -t omarchy-mint-sleep-lock-guard -- "$*"
+  return 0
+}
+
+[[ ${OMARCHY_MINT_SESSION:-} == 1 ]] || exit 0
+monitor=${OMARCHY_PATH:-}/bin/omarchy-system-sleep-monitor
+[[ -x $monitor ]] || { log "moniteur absent : $monitor"; exit 0; }
+
+monitor_pid=
+stop_monitor() {
+  # Groupe entier : systemd-inhibit, le moniteur et son dbus-monitor.
+  [[ -n $monitor_pid ]] && kill -TERM -- "-$monitor_pid" 2>/dev/null
+  monitor_pid=
+}
+trap 'stop_monitor; exit 0' TERM INT HUP
+trap stop_monitor EXIT
+
+while kill -0 "$parent" 2>/dev/null; do
+  if [[ -z $monitor_pid ]] || ! kill -0 "$monitor_pid" 2>/dev/null; then
+    [[ -z $monitor_pid ]] || sleep "$restart_delay"
+    kill -0 "$parent" 2>/dev/null || break
+    setsid "$monitor" &
+    monitor_pid=$!
+    log "moniteur de veille démarré (PID $monitor_pid)"
+  fi
+  sleep 1
+done

@@ -1,0 +1,21 @@
+
+/* Omint : écran d'accueil de l'installateur (ajouté après le style de Linux Mint) */
+.live-installer-welcome {
+  background-color: #0b1411;
+  background-image: radial-gradient(circle at 50% 30%, #17402f 0%, #0d1b16 50%, #070d0b 100%);
+  color: #f2f5f3;
+}
+.live-installer-welcome label { color: #f2f5f3; }
+.live-installer-welcome .live-installer-welcome-subtitle { color: #9fb8ac; }
+.live-installer-welcome .live-installer-welcome-button {
+  min-width: 240px;
+  border-radius: 999px;
+  background-image: linear-gradient(to bottom, #19f08c, #00c96b);
+  background-color: #00d975;
+  box-shadow: 0 6px 24px rgba(0, 230, 118, 0.35);
+}
+.live-installer-welcome .live-installer-welcome-button:hover { background-image: linear-gradient(to bottom, #4dffae, #00dd78); }
+.live-installer-welcome .live-installer-welcome-button:active { background-image: linear-gradient(to bottom, #00b85f, #009a50); }
+.live-installer-welcome .live-installer-welcome-button label { color: #04170e; }
+.live-installer-progress-dot.done, .live-installer-progress-dot.current { background-color: #00d975; }
+.live-installer-card.selected { border-color: #00d975; box-shadow: 0 0 0 1px #00d975; }

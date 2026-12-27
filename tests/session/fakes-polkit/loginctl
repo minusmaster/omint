@@ -1,0 +1,3 @@
+#!/bin/bash
+# omarchy-mint (tests) : FAUX loginctl : session d'affichage de l'utilisateur.
+[[ " $* " == *" -p Display "* ]] && cat "${OMM_FAKE_STATE:?}/display"; exit 0

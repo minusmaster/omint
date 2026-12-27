@@ -1,0 +1,3 @@
+#!/bin/bash
+# omarchy-mint (tests) : FAUX start-hyprland, enregistre ses arguments ; aucun compositeur.
+printf '%s\n' "$@" > "${FAKE_LOG:?}/start-hyprland.argv"; sleep "${FAKE_SH_SLEEP:-0}"; exit "${FAKE_SH_RC:-0}"

@@ -1,0 +1,12 @@
+--- a/bin/omarchy-launch-nautilus
++++ b/bin/omarchy-launch-nautilus
+@@ -1,5 +1,8 @@
+ #!/bin/bash
+ 
+ # omarchy:summary=Launch Files
++#
++# omarchy-mint — remplace bin/omarchy-launch-nautilus d'Omarchy v4.0.4 : Linux Mint
++# fournit Nemo (nautilus n'est pas installé). Même raccourci (SUPER+SHIFT+F).
+ 
+-exec setsid uwsm-app -- nautilus --new-window
++exec setsid uwsm-app -- nemo

@@ -1,0 +1,6 @@
+foot=1.25.0-1
+hypridle=0.1.8-1ppa1~1resolute1
+hyprland=0.57.2-1ppa4~1resolute1
+hyprland-guiutils=0.2.2-1ppa4~1resolute1
+hyprlock=0.9.8-1ppa2~1resolute1
+udiskie=2.6.2-1

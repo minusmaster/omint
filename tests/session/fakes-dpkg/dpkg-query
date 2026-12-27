@@ -1,0 +1,12 @@
+#!/bin/bash
+# Faux dpkg-query (test-runtime-deps.sh). Pour les paquets de $OMM_FAKE_DPKG_PKGS, répond à
+# « -W -f FORMAT PAQUET » d'après le fichier $OMM_FAKE_DPKG (lignes « paquet état [version] ») ;
+# paquet absent du fichier = inconnu de dpkg. Tout le reste : vrai dpkg-query.
+if [[ $# -eq 4 && $1 == -W && $2 == -f && " ${OMM_FAKE_DPKG_PKGS:-} " == *" $4 "* ]]; then
+  read -r _ st v < <(grep "^$4 " "${OMM_FAKE_DPKG:?}")
+  [[ -n ${st:-} ]] || { echo "dpkg-query: aucun paquet ne correspond à $4" >&2; exit 1; }
+  [[ $st == ii ]] || v=
+  f=$3; f=${f//'${db:Status-Abbrev}'/"$st "}; f=${f//'${Version}'/$v}
+  printf '%s' "$f"; exit 0
+fi
+exec /usr/bin/dpkg-query "$@"

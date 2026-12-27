@@ -1,0 +1,51 @@
+#!/bin/bash
+# omarchy-mint — lanceur de compositeur de la session « Hyprland (Omarchy) ».
+#
+# Appelé par uwsm (wayland-wm@start\x2dhyprland.service) par CHEMIN ABSOLU, sans
+# argument : omarchy-mint-session exécute
+#   uwsm start -e -D Hyprland -N "Hyprland (Omarchy)" -- /opt/omarchy/libexec/start-hyprland
+#
+# Pourquoi (premier lancement réel, 2026-09-27) : avec
+#   uwsm start … -- start-hyprland -- -c <config>
+# uwsm 0.26.4 écrit l'ExecStart « uwsm aux exec -- %I '' -- -c <config> » puis le relit
+# avec argparse (nargs="*"), qui retire le « -- » (Python 3.12). /usr/bin/start-hyprland
+# recevait « -c <config> » sans « -- », gardait « -c » pour lui et lançait
+# « Hyprland --watchdog-fd 4 » : Hyprland chargeait ~/.config/hypr/hyprland.conf.
+# Ici, aucun argument ne transite par uwsm : le « -- » est écrit ci-dessous.
+#
+# Nom de fichier volontairement identique (« start-hyprland ») : uwsm en déduit l'ID du
+# compositeur et du plugin (start_hyprland : attente de HYPRLAND_INSTANCE_SIGNATURE, variables
+# finalisées) et les noms d'unités. Placé dans libexec (hors PATH) : il ne masque pas le
+# vrai start-hyprland.
+#
+# Il réapplique aussi omarchy-mint-env : le PATH de Hyprland (et de tout ce qu'il lance)
+# recommence par /opt/omarchy/bin, même si le profil de connexion chargé par uwsm
+# (~/.profile) a placé d'autres dossiers devant. Rien n'est écrit, rien n'est modifié.
+
+set -euo pipefail
+
+fail() {
+  echo "omarchy-mint start-hyprland : $*" >&2
+  command -v logger >/dev/null && logger -t omarchy-mint-start-hyprland -- "$*"
+  exit 1
+}
+
+[[ ${OMARCHY_MINT_SESSION:-} == 1 ]] ||
+  fail "réservé à la session Omarchy (lancé par omarchy-mint-session via uwsm)"
+
+libexec_dir="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
+# shellcheck source=omarchy-mint-env
+. "$libexec_dir/omarchy-mint-env"
+
+config="${OMARCHY_MINT_HYPR_CONFIG:-$HOME/.config/hypr-omarchy/hyprland.lua}"
+case $config in
+  "$HOME/.config/hypr/"* | */.config/hypr/*) fail "refus : $config (configuration Hyprland classique)" ;;
+esac
+[[ -f $config ]] || fail "configuration absente : $config"
+
+real_start_hyprland=/usr/bin/start-hyprland
+[[ -x $real_start_hyprland ]] || fail "$real_start_hyprland introuvable"
+[[ $(readlink -f -- "$real_start_hyprland") != "$(readlink -f -- "${BASH_SOURCE[0]}")" ]] ||
+  fail "récursion : $real_start_hyprland désigne ce script"
+
+exec "$real_start_hyprland" -- -c "$config"

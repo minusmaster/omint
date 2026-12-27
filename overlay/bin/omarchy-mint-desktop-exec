@@ -1,0 +1,55 @@
+#!/usr/bin/python3
+# omarchy:summary=Print the Exec= command of a desktop entry as NUL-separated arguments (omarchy-mint)
+# omarchy:hidden=true
+#
+# omarchy-mint — outil de la couche Mint (aucun équivalent upstream).
+#   omarchy-mint-desktop-exec FICHIER.desktop            arguments de Exec=, séparés par NUL
+#   omarchy-mint-desktop-exec --program FICHIER.desktop  programme lancé (après un éventuel
+#                                                         « firejail [options] »)
+# Section [Desktop Entry] seulement ; guillemets et échappements selon la spécification
+# Desktop Entry ; codes de champ (%f %F %u %U %i %c %k…) retirés, « %% » → « % ».
+# Code de sortie 1 (rien affiché) si le fichier ou la clé Exec= est absent ou illisible.
+import os
+import shlex
+import sys
+
+args = sys.argv[1:]
+program = bool(args) and args[0] == "--program"
+if program:
+    args = args[1:]
+if len(args) != 1 or not os.path.isfile(args[0]):
+    sys.exit(1)
+
+exec_line = None
+group = None
+with open(args[0], encoding="utf-8", errors="replace") as f:
+    for line in f:
+        line = line.rstrip("\n")
+        if line.startswith("["):
+            group = line.strip()
+        elif group == "[Desktop Entry]" and line.startswith("Exec="):
+            exec_line = line[len("Exec="):]
+            break
+if not exec_line:
+    sys.exit(1)
+
+try:
+    words = shlex.split(exec_line, posix=True)
+except ValueError:
+    sys.exit(1)
+field_codes = {"%" + c for c in "fFuUdDnNickvm"}
+argv = [w.replace("%%", "%") for w in words if w not in field_codes]
+if not argv:
+    sys.exit(1)
+
+if program:
+    i = 0
+    if os.path.basename(argv[0]) == "firejail":
+        i = 1
+        while i < len(argv) and argv[i].startswith("-"):
+            i += 1
+    if i >= len(argv):
+        sys.exit(1)
+    print(argv[i])
+else:
+    sys.stdout.write("\0".join(argv) + "\0")

@@ -1,0 +1,2 @@
+#!/bin/bash
+echo "${OMM_FAKE_BROWSER:?}"

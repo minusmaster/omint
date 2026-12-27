@@ -1,0 +1,4 @@
+#!/bin/bash
+# Faux garde de veille (tests du lanceur) : le vrai lancerait le moniteur d'upstream
+# (systemd-inhibit réel + dbus-monitor sur le bus système). Enregistre l'appel, ne fait rien.
+echo "sleep-lock-guard $*" >>"${OMM_TEST_WORK:-/tmp}/sleep-guard-calls.log"

@@ -1,0 +1,18 @@
+#!/bin/bash
+# omarchy:summary=Restart terminals to reload the theme (omarchy-mint)
+# omarchy:hidden=true
+#
+# omarchy-mint — remplace bin/omarchy-restart-terminal d'Omarchy v4.0.4.
+#
+# L'original envoie SIGUSR1 à TOUS les processus kitty et SIGUSR2 à TOUS les
+# ghostty de l'utilisateur, y compris ceux de la session Hyprland classique
+# (kitty est le terminal de JaKooLit). La session Omarchy utilise foot, dont les
+# couleurs sont mises à jour par omarchy-theme-set-foot (séquences OSC envoyées
+# aux seuls terminaux foot) : aucun signal global n'est donc envoyé ici.
+#
+# Conservé de l'original : le rechargement d'alacritty par modification de la
+# date de sa configuration, seulement si cette configuration existe déjà.
+
+if [[ -f ~/.config/alacritty/alacritty.toml ]]; then
+  touch ~/.config/alacritty/alacritty.toml
+fi

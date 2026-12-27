@@ -1,0 +1,19 @@
+# Copie figée de /usr/lib/systemd/user/swaync.service (Linux Mint 22.3, 2026-09-26).
+# Utilisée par tests/session/run.sh ; ExecStart y est remplacé par un bouchon.
+[Unit]
+Description=Swaync notification daemon
+Documentation=https://github.com/ErikReider/SwayNotificationCenter
+PartOf=graphical-session.target
+After=graphical-session.target
+# ConditionEnvironment requires systemd v247 to work correctly
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.Notifications
+ExecStart=/usr/bin/swaync
+ExecReload=/usr/bin/swaync-client --reload-config ; /usr/bin/swaync-client --reload-css
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Hyprland (Omarchy)
+Comment=Omarchy v4 sur Linux Mint (omarchy-mint), lancé par uwsm
+Exec=/opt/omarchy/libexec/omarchy-mint-session
+TryExec=/opt/omarchy/libexec/omarchy-mint-session
+DesktopNames=Hyprland
+Type=Application

@@ -1,0 +1,3 @@
+#!/bin/bash
+# Faux xdg-settings (test-launchers.sh) : navigateur par défaut = $OMM_FAKE_BROWSER.
+[[ $* == "get default-web-browser" ]] && echo "${OMM_FAKE_BROWSER:?}"

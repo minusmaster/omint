@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Réglage des écrans : glisser les écrans pour les placer, choisir résolution, échelle, rotation.
+Écrit un bloc géré dans ~/.config/hypr-omarchy/monitors.lua puis recharge Hyprland.
+Après application, 15 s pour confirmer, sinon retour à l'état précédent.
+shortcut: pas d'activation/désactivation ni de miroir d'un écran, à ajouter si besoin."""
+import json, os, re, subprocess, time
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GLib
+
+GLib.set_prgname("omarchy-ecrans")  # classe de fenêtre, pour la règle flottante
+LUA = os.path.expanduser("~/.config/hypr-omarchy/monitors.lua")
+DEB, FIN = "-- >>> omarchy-ecrans (genere, ne pas modifier)\n", "-- <<< omarchy-ecrans\n"
+BG, KEY, FG, ACC = "#0f1f17", "#1b3326", "#cfe8d8", "#2fe27f"
+ECHELLES = ["1", "1.25", "1.5", "1.75", "2"]
+ROT = ["Normal", "90°", "180°", "270°"]
+
+
+def charge():
+    mons = []
+    for m in json.loads(subprocess.check_output(["hyprctl", "monitors", "all", "-j"])):
+        modes = [x.replace("Hz", "") for x in m["availableModes"]]
+        cur = f"{m['width']}x{m['height']}@{m['refreshRate']:.2f}"
+        mons.append(dict(nom=m["name"], desc=f"{m['make']} {m['model']}".strip(), modes=modes,
+                         mode=next((x for x in modes if x.startswith(cur[:-1])), cur),
+                         scale=m["scale"], rot=m["transform"] % 4, x=m["x"], y=m["y"]))
+    return mons
+
+
+def taille(m):
+    w, h = (int(v) for v in re.match(r"(\d+)x(\d+)", m["mode"]).groups())
+    if m["rot"] % 2:
+        w, h = h, w
+    return w / m["scale"], h / m["scale"]
+
+
+def lua_pour(mons):
+    return "\n".join(
+        f'hl.monitor({{ output = "{m["nom"]}", mode = "{m["mode"]}", position = "{round(m["x"])}x{round(m["y"])}", '
+        f'scale = {m["scale"]:g}, transform = {m["rot"]} }})' for m in mons) + "\n"
+
+
+def ecris(bloc):
+    txt = open(LUA).read()
+    if not os.path.exists(LUA + ".bak-ecrans"):
+        open(LUA + ".bak-ecrans", "w").write(txt)
+    txt = re.sub(re.escape(DEB) + ".*?" + re.escape(FIN), "", txt, flags=re.S).rstrip("\n") + "\n"
+    if bloc:
+        txt += "\n" + DEB + bloc + FIN
+    open(LUA + ".tmp", "w").write(txt)
+    os.replace(LUA + ".tmp", LUA)
+    subprocess.run(["hyprctl", "reload"], capture_output=True)
+    time.sleep(1.2)
+
+
+def bloc_actuel():
+    m = re.search(re.escape(DEB) + "(.*?)" + re.escape(FIN), open(LUA).read(), flags=re.S)
+    return m.group(1) if m else ""
+
+
+class App(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Écrans Omint")
+        self.mons, self.sel, self.drag = charge(), 0, None
+        self.set_default_size(900, 560)
+        css = Gtk.CssProvider()
+        css.load_from_data(f"window {{ background: {BG}; }} label {{ color: {FG}; }} button label {{ color: #111; }}".encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        box = Gtk.VBox(spacing=8); box.set_margin_start(20); box.set_margin_end(20); box.set_margin_top(14); box.set_margin_bottom(14)
+        self.add(box)
+        box.pack_start(Gtk.Label(label="Glissez les écrans pour les placer. Cliquez un écran pour régler sa résolution, son échelle et sa rotation.", xalign=0), False, False, 0)
+        self.zone = Gtk.DrawingArea(); self.zone.set_size_request(700, 300)
+        self.zone.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.zone.connect("draw", self.dessine); self.zone.connect("button-press-event", self.clic)
+        self.zone.connect("motion-notify-event", self.bouge); self.zone.connect("button-release-event", self.lache)
+        box.pack_start(self.zone, True, True, 0)
+        self.titre = Gtk.Label(xalign=0); box.pack_start(self.titre, False, False, 0)
+        ligne = Gtk.HBox(spacing=8); box.pack_start(ligne, False, False, 0)
+        self.c_mode, self.c_scale, self.c_rot = Gtk.ComboBoxText(), Gtk.ComboBoxText(), Gtk.ComboBoxText()
+        for lab, c in (("Résolution", self.c_mode), ("Échelle", self.c_scale), ("Rotation", self.c_rot)):
+            ligne.pack_start(Gtk.Label(label=lab + " :"), False, False, 0); ligne.pack_start(c, False, False, 8)
+        for e in ECHELLES:
+            self.c_scale.append_text(e)
+        for r in ROT:
+            self.c_rot.append_text(r)
+        for c in (self.c_mode, self.c_scale, self.c_rot):
+            c.connect("changed", self.change)
+        bas = Gtk.HBox(spacing=8); box.pack_start(bas, False, False, 0)
+        ok = Gtk.Button(label="Appliquer"); ok.get_style_context().add_class("suggested-action"); ok.connect("clicked", self.applique)
+        rz = Gtk.Button(label="Revenir aux réglages automatiques"); rz.connect("clicked", self.reinit)
+        bas.pack_start(ok, False, False, 0); bas.pack_start(rz, False, False, 0)
+        self.connect("key-press-event", lambda w, e: e.keyval == Gdk.KEY_Escape and self.destroy())
+        self.connect("destroy", Gtk.main_quit)
+        self.remplit()
+
+    # --- géométrie : coordonnées logiques -> pixels
+    def vue(self):
+        a = self.zone.get_allocation()
+        x0 = min(m["x"] for m in self.mons); y0 = min(m["y"] for m in self.mons)
+        x1 = max(m["x"] + taille(m)[0] for m in self.mons); y1 = max(m["y"] + taille(m)[1] for m in self.mons)
+        f = min((a.width - 80) / max(x1 - x0, 1), (a.height - 80) / max(y1 - y0, 1), 0.2) * 0.8
+        return f, x0, y0, (a.width - (x1 - x0) * f) / 2, (a.height - (y1 - y0) * f) / 2
+
+    def rect(self, m):
+        f, x0, y0, ox, oy = self.vue(); w, h = taille(m)
+        return ox + (m["x"] - x0) * f, oy + (m["y"] - y0) * f, w * f, h * f
+
+    def dessine(self, wd, cr):
+        for i, m in enumerate(self.mons):
+            x, y, w, h = self.rect(m)
+            Gdk.cairo_set_source_rgba(cr, Gdk.RGBA(*(0.18, 0.89, 0.5, 1) if i == self.sel else (0.11, 0.2, 0.15, 1)))
+            cr.rectangle(x, y, w, h); cr.fill()
+            Gdk.cairo_set_source_rgba(cr, Gdk.RGBA(0.18, 0.89, 0.5, 1)); cr.set_line_width(2); cr.rectangle(x, y, w, h); cr.stroke()
+            Gdk.cairo_set_source_rgba(cr, Gdk.RGBA(*((0.06, 0.12, 0.09, 1) if i == self.sel else (0.8, 0.9, 0.85, 1))))
+            cr.set_font_size(16)
+            e = cr.text_extents(m["nom"]); cr.move_to(x + (w - e.width) / 2, y + h / 2 + 5); cr.show_text(m["nom"])
+        return False
+
+    def clic(self, wd, ev):
+        for i in reversed(range(len(self.mons))):
+            x, y, w, h = self.rect(self.mons[i])
+            if x <= ev.x <= x + w and y <= ev.y <= y + h:
+                self.sel, self.drag = i, (ev.x, ev.y, self.mons[i]["x"], self.mons[i]["y"])
+                self.remplit(); self.zone.queue_draw(); return
+
+    def bouge(self, wd, ev):
+        if not self.drag:
+            return
+        f = self.vue()[0]; m = self.mons[self.sel]
+        m["x"] = self.drag[2] + (ev.x - self.drag[0]) / f; m["y"] = self.drag[3] + (ev.y - self.drag[1]) / f
+        self.accroche(m); self.zone.queue_draw()
+
+    def accroche(self, m):
+        """Colle les bords proches (30 px logiques) aux autres écrans."""
+        w, h = taille(m)
+        for o in self.mons:
+            if o is m:
+                continue
+            ow, oh = taille(o)
+            for a, b in ((o["x"] + ow, m["x"]), (o["x"], m["x"] + w), (o["x"], m["x"]), (o["x"] + ow, m["x"] + w)):
+                if abs(a - b) < 30:
+                    m["x"] += a - b; break
+            for a, b in ((o["y"] + oh, m["y"]), (o["y"], m["y"] + h), (o["y"], m["y"]), (o["y"] + oh, m["y"] + h)):
+                if abs(a - b) < 30:
+                    m["y"] += a - b; break
+
+    def lache(self, wd, ev):
+        if self.drag:
+            m = self.mons[self.sel]; m["x"], m["y"] = round(m["x"]), round(m["y"]); self.drag = None
+
+    def remplit(self):
+        m = self.mons[self.sel]; self.maj = True
+        self.titre.set_markup(f'<b>{m["nom"]}</b>  {m["desc"]}')
+        self.c_mode.remove_all()
+        for x in m["modes"]:
+            self.c_mode.append_text(x)
+        self.c_mode.set_active(m["modes"].index(m["mode"]) if m["mode"] in m["modes"] else -1)
+        s = f'{m["scale"]:g}'
+        self.c_scale.set_active(ECHELLES.index(s) if s in ECHELLES else -1)
+        self.c_rot.set_active(m["rot"]); self.maj = False
+
+    def change(self, c):
+        if getattr(self, "maj", True):
+            return
+        m = self.mons[self.sel]
+        if c is self.c_mode and c.get_active_text():
+            m["mode"] = c.get_active_text()
+        elif c is self.c_scale and c.get_active_text():
+            m["scale"] = float(c.get_active_text())
+        elif c is self.c_rot and c.get_active() >= 0:
+            m["rot"] = c.get_active()
+        self.zone.queue_draw()
+
+    def applique(self, _=None):
+        avant = bloc_actuel()
+        ecris(lua_pour(self.mons))
+        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                              buttons=Gtk.ButtonsType.YES_NO, text="Garder ces réglages d'écran ?")
+        n = [15]
+        def tic():
+            n[0] -= 1; d.format_secondary_text(f"Retour automatique dans {n[0]} s.");
+            if n[0] <= 0:
+                d.response(Gtk.ResponseType.NO); return False
+            return True
+        d.format_secondary_text("Retour automatique dans 15 s."); GLib.timeout_add_seconds(1, tic)
+        if d.run() != Gtk.ResponseType.YES:
+            ecris(avant); self.mons = charge(); self.sel = 0; self.remplit(); self.zone.queue_draw()
+        d.destroy()
+
+    def reinit(self, _):
+        ecris(""); self.mons = charge(); self.sel = 0; self.remplit(); self.zone.queue_draw()
+
+
+App().show_all()
+Gtk.main()

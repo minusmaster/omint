@@ -1,0 +1,87 @@
+#!/bin/bash
+# omarchy:summary=First-login setup for the Omarchy session on Linux Mint (omarchy-mint)
+# omarchy:hidden=true
+#
+# omarchy-mint — remplace bin/omarchy-provision-first-run d'Omarchy v4.0.4.
+# Lancé par l'autostart de la session Omarchy (default/hypr/autostart.lua).
+#
+# Ne fait que ce qui est nécessaire à la session Omarchy et confiné à :
+#   ~/.config/omarchy/  et  ~/.local/state/omarchy/
+# (plus ~/.cache/omarchy, cache interne de omarchy-theme-set).
+#
+# CONSERVÉ
+#   - dossiers d'état et de configuration Omarchy ;
+#   - thème initial (omarchy-theme-set "Tokyo Night") si aucun thème n'est défini :
+#     le shell en a besoin. Les sous-commandes de thème qui écrivent hors
+#     d'Omarchy sont neutralisées par la couche Mint (voir patches/themes.md) ;
+#   - marqueur de fin (omarchy-done).
+#
+# SUPPRIMÉ (voir patches/provision-first-run.md)
+#   - omarchy-provision-user entier : liens « skills » dans ~/.agents, ~/.claude,
+#     ~/.codex, ~/.pi, ~/.hermes ; xdg-user-dirs (DESKTOP, TEMPLATES, PUBLICSHARE)
+#     et rmdir ~/Templates ~/Public ~/Desktop ; signets GTK ; install/user/all.sh
+#     (thème Arch, Chromium, git config --global, ~/.XCompose, ~/Work et mise,
+#     trousseau « Default_keyring » non chiffré, installation de codex, claude,
+#     gemini…, correctifs d'autres machines) ; navigateur par défaut (chromium) ;
+#     client mail par défaut (HEY) ; omarchy-refresh-applications ;
+#   - activation des unités systemd utilisateur (enable-user-units.sh) ;
+#   - gsettings gtk-theme, color-scheme, icon-theme, gtk-enable-primary-paste ;
+#   - réglage des haut-parleurs (omarchy-audio-tuning, filtre PipeWire) ;
+#   - hooks et invitations Voxtype, empreinte digitale, agent IA ;
+#   - notifications de bienvenue, Wi-Fi et mise à jour (omarchy-update = pacman).
+#
+# Aucune commande pacman, sudo, gsettings, dconf, xdg-settings, xdg-mime,
+# xdg-user-dirs-update, git config ou systemctl.
+
+set -euo pipefail
+
+usage() {
+  cat <<USAGE
+Usage: omarchy-provision-first-run [--force]
+Premier démarrage de la session Omarchy (omarchy-mint). Ne s'exécute qu'une fois
+par utilisateur ; --force le relance.
+USAGE
+}
+
+force=0
+while (($#)); do
+  case "$1" in
+    --force) force=1; shift ;;
+    -h | --help) usage; exit 0 ;;
+    *) echo "Option inconnue : $1" >&2; usage >&2; exit 1 ;;
+  esac
+done
+
+FIRST_RUN_DONE="first-run-user"
+state_dir="$HOME/.local/state/omarchy"
+config_dir="$HOME/.config/omarchy"
+
+if omarchy-done check "$FIRST_RUN_DONE" && ((force == 0)); then
+  echo "Premier démarrage déjà effectué (--force pour le relancer)."
+  exit 0
+fi
+
+mkdir -p "$state_dir" "$config_dir/themes" "$config_dir/extensions"
+log="$state_dir/first-run.log"
+log() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$log"; }
+
+log "omarchy-mint : début du premier démarrage"
+failed=0
+
+if [[ ! -s $state_dir/current/theme.name ]]; then
+  log "Thème initial : Tokyo Night"
+  if ! omarchy-theme-set "Tokyo Night" >>"$log" 2>&1; then
+    failed=1
+    log "Échec : thème initial"
+  fi
+else
+  log "Thème déjà défini : $(<"$state_dir/current/theme.name")"
+fi
+
+if ((failed == 0)); then
+  omarchy-done mark "$FIRST_RUN_DONE"
+  log "omarchy-mint : premier démarrage terminé"
+else
+  log "omarchy-mint : une étape a échoué ; nouvel essai à la prochaine session"
+  exit 1
+fi

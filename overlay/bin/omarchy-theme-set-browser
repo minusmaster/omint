@@ -1,0 +1,7 @@
+#!/bin/bash
+# omarchy:hidden=true
+#
+# omarchy-mint — neutralise bin/omarchy-theme-set-browser d'Omarchy v4.0.4 (appelé par omarchy-theme-set).
+# Raison : appelle omarchy-theme-set-browser-policy, qui écrit des politiques Chromium, Chrome, Edge et Brave dans /etc (sudo) ; le navigateur installé (google-chrome) est partagé avec Cinnamon.
+# Voir patches/themes.md et patches/PORTING-MATRIX.md.
+exit 0

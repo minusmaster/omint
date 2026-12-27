@@ -1,0 +1,4 @@
+#!/bin/bash
+# omarchy-mint (tests) : FAUX pgrep : shell Omarchy courant du cgroup simulé.
+[[ " $* " == *" --cgroup /omm-test/wayland-wm -x quickshell "* ]] && cat "${OMM_FAKE_STATE:?}/shell_pid" 2>/dev/null
+exit 0

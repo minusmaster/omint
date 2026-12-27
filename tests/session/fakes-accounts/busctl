@@ -1,0 +1,26 @@
+#!/bin/bash
+# Faux busctl (test-lightdm-sessions.sh) : simule le service AccountsService du bus système.
+# État : $OMM_FAKE_ACCOUNTS/User<uid>/<Propriété> (un fichier par propriété ; dossier absent
+# = utilisateur inconnu). Chaque appel est ajouté à $OMM_FAKE_ACCOUNTS/calls.
+# Pannes : fichier « unavailable » (service absent) ; « fail-set » (SetXSession refusé).
+# Seuls les appels utilisés par lib/lightdm-sessions.sh sont reconnus ; tout autre = erreur.
+A=${OMM_FAKE_ACCOUNTS:?}
+printf '%s\n' "$*" >>"$A/calls"
+[[ $1 == --system ]] || { echo "faux busctl : --system attendu" >&2; exit 2; }
+shift
+[[ ! -e $A/unavailable ]] || { echo "Failed to connect to bus: service org.freedesktop.Accounts absent" >&2; exit 1; }
+obj_dir() { [[ $1 =~ ^/org/freedesktop/Accounts/User([0-9]+)$ && -d $A/User${BASH_REMATCH[1]} ]] && echo "$A/User${BASH_REMATCH[1]}"; }
+case "$1|$2|$3|$4|$5" in
+  "call|org.freedesktop.Accounts|/org/freedesktop/Accounts|org.freedesktop.Accounts|FindUserById")
+    [[ $6 == x && -d $A/User$7 ]] || { echo "Call failed: Failed to look up user with uid $7." >&2; exit 1; }
+    printf 'o "/org/freedesktop/Accounts/User%s"\n' "$7" ;;
+  "get-property|org.freedesktop.Accounts|"*"|org.freedesktop.Accounts.User|XSession")
+    d=$(obj_dir "$3") || { echo "Unknown object $3" >&2; exit 1; }
+    printf 's "%s"\n' "$(cat "$d/XSession" 2>/dev/null)" ;;
+  "call|org.freedesktop.Accounts|"*"|org.freedesktop.Accounts.User|SetXSession")
+    d=$(obj_dir "$3") || { echo "Unknown object $3" >&2; exit 1; }
+    [[ $6 == s && $# -eq 7 ]] || { echo "signature attendue : s" >&2; exit 2; }
+    [[ ! -e $A/fail-set ]] || { echo "Call failed: Not authorized" >&2; exit 1; }
+    printf '%s' "$7" >"$d/XSession" ;;
+  *) echo "faux busctl : appel non prévu : $*" >&2; exit 2 ;;
+esac

@@ -1,0 +1,4 @@
+#!/bin/bash
+# omarchy-mint (tests) : FAUX systemctl pour test-polkit-guard.sh (unité uwsm simulée).
+[[ " $* " == *" show -p ControlGroup --value "* ]] && { echo /omm-test/wayland-wm; exit 0; }
+echo "$*" >>"${OMM_FAKE_STATE:?}/systemctl.calls"; exit 0

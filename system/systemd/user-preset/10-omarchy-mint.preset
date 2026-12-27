@@ -1,0 +1,6 @@
+# omarchy-mint : empêche l'activation globale d'unités installées par uwsm et foot,
+# inutiles hors session Omarchy et non utilisées par Omarchy.
+# Installé par install.sh --step uwsm AVANT les paquets ; voir patches/uwsm.md (4c).
+disable fumon.service
+disable foot-server.service
+disable foot-server.socket
