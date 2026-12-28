@@ -12,27 +12,170 @@ from gi.repository import Gtk, Gdk, Gio, GLib
 
 GLib.set_prgname("omarchy-clavier")  # classe de fenêtre, pour la règle flottante
 
+# --- Langue : français si la session est en français (LANG...), anglais sinon. OMARCHY_LANG=fr|en force.
+_lg = (os.environ.get("OMARCHY_LANG") or os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES")
+       or os.environ.get("LANGUAGE") or os.environ.get("LANG") or "en")
+FR = _lg.lower().startswith("fr")
+EN = {
+    "Clavier Omint": "Omint Keyboard", "Affichage :": "View:", "Combinaison :": "Combination:", "Maj": "Shift",
+    "Chercher un raccourci (ex. volume, capture)": "Search a shortcut (e.g. volume, screenshot)",
+    "raccourci": "shortcut", "libre": "free", "Clavier": "Keyboard", "Par groupe": "By group",
+    "Tout réinitialiser (supprimer mes changements)": "Reset everything (delete my changes)", "(aucun)": "(none)",
+    "Espaces de travail": "Workspaces", "Fenêtres": "Windows", "Captures et presse-papiers": "Screenshots and clipboard",
+    "Son, média et luminosité": "Sound, media and brightness", "Système": "System", "Applications": "Applications",
+    "Déplacer…": "Move…", "Supprimer": "Delete", "Enregistré.": "Saved.",
+    "Déplacé : {old} → {new}": "Moved: {old} → {new}", "Supprimé : {c}": "Deleted: {c}", "Créé : {c}": "Created: {c}",
+    "La commande est vide.": "The command is empty.",
+    "Supprimer tous vos changements de raccourcis ?": "Delete all your shortcut changes?",
+    "Tous vos changements sont supprimés.": "All your changes have been deleted.",
+    "Touche {k}": "Key {k}", "Fermer": "Close", "Raccourcis sur la touche {k} :": "Shortcuts on the {k} key:",
+    "Aucun raccourci sur {k}.": "No shortcut on {k}.", "Nouveau raccourci : {c}": "New shortcut: {c}",
+    "   (remplacera l'existant)": "   (will replace the existing one)",
+    "Description (ex. Ouvrir le navigateur)": "Description (e.g. Open the browser)",
+    "Commande (ex. firefox)": "Command (e.g. firefox)",
+    "Choisir une application installée (facultatif)": "Pick an installed application (optional)",
+    "Ouvrir {app}": "Open {app}", "Créer le raccourci": "Create shortcut",
+    "{n} résultat(s) pour « {q} » (Entrée : afficher la combinaison du premier)":
+        "{n} result(s) for “{q}” (Enter: show the first one's combination)",
+    "Déplacer <b>{d}</b> ({m}) : réglez Super, Ctrl, Alt, Maj puis cliquez la nouvelle touche. Échap annule.":
+        "Move <b>{d}</b> ({m}): set Super, Ctrl, Alt, Shift then click the new key. Esc cancels.",
+    "Combinaison choisie : <b>{m}</b>": "Chosen combination: <b>{m}</b>",
+    "<b>{k}</b> : aucun raccourci": "<b>{k}</b>: no shortcut",
+    "Combinaison : <b>{m}</b>  -  {n} touches liées. Cliquez une touche pour ajouter, déplacer ou supprimer un raccourci. Survolez pour le détail.":
+        "Combination: <b>{m}</b>  -  {n} keys bound. Click a key to add, move or delete a shortcut. Hover for details.",
+    "Touches spéciales : ": "Special keys: ",
+    "Retour": "Backspace", "Entrée": "Enter", "Espace": "Space", "Début": "Home", "Suppr": "Del", "Impr": "PrtSc",
+}
+
+
+def tr(m):
+    return m if FR else EN.get(m, m)
+
+
+# Descriptions des raccourcis d'Omarchy (anglais) -> français. N = un nombre. Ce qui n'y est pas reste tel quel.
+DESC_FR = {
+    "Activity": "Activité", "Keyboard shortcuts": "Clavier des raccourcis", "Apps menu": "Menu des applications", "Background switcher": "Changer de fond d'écran",
+    "Bar panel N": "Panneau de la barre N", "Brightness down": "Luminosité -", "Brightness down precise": "Luminosité - (précis)",
+    "Brightness maximum": "Luminosité maximale", "Brightness minimum": "Luminosité minimale", "Brightness up": "Luminosité +",
+    "Brightness up precise": "Luminosité + (précis)", "Browser": "Navigateur", "Browser (private)": "Navigateur (privé)",
+    "Calculator": "Calculatrice", "Calendar": "Calendrier", "Capture menu": "Menu de capture", "Clear reminders": "Effacer les rappels",
+    "Clipboard manager": "Presse-papiers", "Close all windows": "Fermer toutes les fenêtres", "Close window": "Fermer la fenêtre",
+    "Color picker": "Pipette à couleurs", "Disable touchpad": "Désactiver le pavé tactile",
+    "Dismiss all notifications": "Fermer toutes les notifications", "Dismiss last notification": "Fermer la dernière notification",
+    "Display": "Affichage", "Editor": "Éditeur", "Eject media": "Éjecter le média", "Email": "Courriel",
+    "Emojis": "Émojis", "Enable touchpad": "Activer le pavé tactile",
+    "Expand window down": "Agrandir la fenêtre vers le bas", "Expand window down a little": "Agrandir la fenêtre vers le bas (un peu)",
+    "Expand window down a lot": "Agrandir la fenêtre vers le bas (beaucoup)", "Expand window left": "Agrandir la fenêtre vers la gauche",
+    "Expand window left a little": "Agrandir la fenêtre vers la gauche (un peu)", "Expand window left a lot": "Agrandir la fenêtre vers la gauche (beaucoup)",
+    "Extract text (OCR) from screenshot": "Extraire le texte (OCR) d'une capture", "File manager": "Gestionnaire de fichiers",
+    "File manager (cwd)": "Gestionnaire de fichiers (dossier courant)", "Focus on above window": "Focus sur la fenêtre du dessus",
+    "Focus on below window": "Focus sur la fenêtre du dessous", "Focus on left window": "Focus sur la fenêtre de gauche",
+    "Focus on next monitor": "Focus sur l'écran suivant", "Focus on next window": "Focus sur la fenêtre suivante",
+    "Focus on previous monitor": "Focus sur l'écran précédent", "Focus on previous window": "Focus sur la fenêtre précédente",
+    "Focus on right window": "Focus sur la fenêtre de droite", "Former workspace": "Espace de travail précédent (retour)",
+    "Full screen": "Plein écran", "Full width": "Pleine largeur", "Hardware menu": "Menu matériel",
+    "Herdr keybindings": "Raccourcis de Herdr", "Invoke last notification": "Ouvrir la dernière notification",
+    "Keybindings": "Raccourcis clavier", "Keyboard backlight cycle": "Rétroéclairage du clavier (cycle)",
+    "Keyboard brightness down": "Rétroéclairage du clavier -", "Keyboard brightness up": "Rétroéclairage du clavier +",
+    "Lock system": "Verrouiller la session", "Make webcam overlay larger": "Agrandir l'aperçu de la webcam",
+    "Make webcam overlay smaller": "Réduire l'aperçu de la webcam", "Monitor scaling down": "Échelle de l'écran -",
+    "Monitor scaling up": "Échelle de l'écran +", "Move active window out of group": "Sortir la fenêtre active du groupe",
+    "Move grouped window focus left": "Focus sur la fenêtre de gauche du groupe", "Move grouped window focus right": "Focus sur la fenêtre de droite du groupe",
+    "Move window": "Déplacer la fenêtre", "Move window silently to workspace N": "Envoyer la fenêtre sur l'espace N (sans suivre)",
+    "Move window to group on bottom": "Mettre la fenêtre dans le groupe du dessous", "Move window to group on left": "Mettre la fenêtre dans le groupe de gauche",
+    "Move window to group on right": "Mettre la fenêtre dans le groupe de droite", "Move window to group on top": "Mettre la fenêtre dans le groupe du dessus",
+    "Move window to scratchpad": "Mettre la fenêtre dans le bloc-notes", "Move window to workspace N": "Envoyer la fenêtre sur l'espace N",
+    "Move workspace to down monitor": "Envoyer l'espace sur l'écran du bas", "Move workspace to left monitor": "Envoyer l'espace sur l'écran de gauche",
+    "Move workspace to right monitor": "Envoyer l'espace sur l'écran de droite", "Move workspace to up monitor": "Envoyer l'espace sur l'écran du haut",
+    "Music": "Musique", "Music TUI": "Musique (terminal)", "Mute": "Muet", "Mute microphone": "Couper le micro", "Network": "Réseau",
+    "New email": "Nouveau courriel", "Next track": "Piste suivante", "Next window in group": "Fenêtre suivante du groupe",
+    "Next workspace": "Espace de travail suivant", "Omarchy menu": "Menu Omarchy", "Open notification history": "Historique des notifications",
+    "Passwords": "Mots de passe", "Pause": "Pause", "Play": "Lecture", "Pop window out (float & pin)": "Détacher la fenêtre (flottante et épinglée)",
+    "Power": "Alimentation", "Power menu": "Menu d'alimentation", "Previous track": "Piste précédente",
+    "Previous window in group": "Fenêtre précédente du groupe", "Previous workspace": "Espace de travail précédent",
+    "Pseudo window": "Pseudo-fenêtre", "Reset zoom": "Réinitialiser le zoom", "Resize window": "Redimensionner la fenêtre",
+    "Restore window width": "Restaurer la largeur de la fenêtre", "Reveal active window on top": "Mettre la fenêtre active au premier plan",
+    "Save window width": "Mémoriser la largeur de la fenêtre", "Screenrecording": "Enregistrement vidéo de l'écran",
+    "Screenshot": "Capture d'écran", "Scroll active workspace backward": "Défiler l'espace actif vers l'arrière",
+    "Scroll active workspace forward": "Défiler l'espace actif vers l'avant", "Set reminder": "Créer un rappel",
+    "Share": "Partager", "Show battery remaining": "Afficher la batterie restante", "Show reminders": "Afficher les rappels",
+    "Show time": "Afficher l'heure", "Shrink window left": "Réduire la fenêtre à gauche", "Shrink window left a little": "Réduire la fenêtre à gauche (un peu)",
+    "Shrink window left a lot": "Réduire la fenêtre à gauche (beaucoup)", "Shrink window up": "Réduire la fenêtre vers le haut",
+    "Shrink window up a little": "Réduire la fenêtre vers le haut (un peu)", "Shrink window up a lot": "Réduire la fenêtre vers le haut (beaucoup)",
+    "Swap window down": "Échanger la fenêtre avec celle du dessous", "Swap window to the left": "Échanger la fenêtre avec celle de gauche",
+    "Swap window to the right": "Échanger la fenêtre avec celle de droite", "Swap window up": "Échanger la fenêtre avec celle du dessus",
+    "Switch audio output": "Changer de sortie audio", "Switch media source": "Changer de source média",
+    "Switch to group window N": "Aller à la fenêtre N du groupe", "Switch to workspace N": "Aller à l'espace de travail N",
+    "System menu": "Menu système", "Terminal": "Terminal", "Theme menu": "Menu des thèmes", "Tiled full screen": "Plein écran en mosaïque",
+    "Toggle laptop display": "Activer/couper l'écran du portable", "Toggle laptop display mirroring": "Recopier l'écran du portable (oui/non)",
+    "Toggle locking on idle": "Verrouillage à l'inactivité (oui/non)", "Toggle menu": "Afficher/masquer le menu",
+    "Toggle nightlight": "Éclairage nocturne (oui/non)", "Toggle scratchpad": "Afficher/masquer le bloc-notes",
+    "Toggle silencing notifications": "Notifications silencieuses (oui/non)", "Toggle single-window square aspect": "Fenêtre seule au format carré (oui/non)",
+    "Toggle top bar": "Afficher/masquer la barre du haut", "Toggle touchpad": "Pavé tactile (oui/non)", "Toggle weather": "Météo (oui/non)",
+    "Toggle window floating/tiling": "Fenêtre flottante ou en mosaïque", "Toggle window gaps": "Espaces entre fenêtres (oui/non)",
+    "Toggle window grouping": "Grouper les fenêtres (oui/non)", "Toggle window split": "Changer le sens de partage de la fenêtre",
+    "Toggle window transparency": "Transparence de la fenêtre (oui/non)", "Toggle workspace layout": "Changer la disposition de l'espace",
+    "Transcode": "Transcoder", "Universal copy": "Copier (universel)", "Universal cut": "Couper (universel)",
+    "Universal paste": "Coller (universel)", "Volume down": "Volume -", "Volume down precise": "Volume - (précis)",
+    "Volume up": "Volume +", "Volume up precise": "Volume + (précis)", "Zoom in": "Zoom avant",
+}
+
+
+def desc_de(b):
+    d = b["description"] or ""
+    if not FR or not d:
+        return d or b["arg"]
+    m = re.search(r"\d+", d)
+    cle = re.sub(r"\d+", "N", d)
+    r = DESC_FR.get(cle)
+    return r.replace("N", m.group(0)) if r and m else (r or d)
+
+
+def cherchable(b):
+    return ((b["description"] or "") + " " + desc_de(b)).casefold()
+
 MODS = {"SUPER": 64, "SHIFT": 1, "CTRL": 4, "ALT": 8}
 NOMS = [("SUPER", 64), ("CTRL", 4), ("ALT", 8), ("SHIFT", 1)]
 BG, KEY, FG, ACC, SEL = "#0f1f17", "#1b3326", "#cfe8d8", "#2fe27f", "#24503a"
 
 # (code physique, étiquette, keysyms Hyprland, largeur) ; code None = espace
-R = [
-    [(49, "²", [], 1)] + [(c, l, [], 1) for c, l in zip(range(10, 20), "1234567890")]
-    + [(20, ")", [], 1), (21, "=", [], 1), (22, "Retour", ["BACKSPACE"], 2)],
-    [(23, "Tab", ["TAB"], 1.5)] + [(c, l, [l], 1) for c, l in zip(range(24, 34), "AZERTYUIOP")]
-    + [(34, "^", [], 1), (35, "$", [], 1), (36, "Entrée", ["RETURN"], 1.5)],
-    [(None, "", [], 1.8)] + [(c, l, [l], 1) for c, l in zip(range(38, 48), "QSDFGHJKLM")]
-    + [(48, "ù", [], 1), (51, "*", [], 1)],
-    [(50, "Maj", [], 1.3), (94, "<", [], 1)] + [(c, l, [l], 1) for c, l in zip(range(52, 58), "WXCVBN")]
-    + [(58, ",", ["comma"], 1), (59, ";", ["semicolon", "PERIOD"], 1), (60, ":", ["colon", "SLASH"], 1),
-       (61, "!", [], 1), (62, "Maj", [], 1.7)],
-    [(37, "Ctrl", [], 1.3), (133, "Super", [], 1.3), (64, "Alt", [], 1.3), (65, "Espace", ["SPACE"], 5.4),
-     (108, "AltGr", [], 1.3), (113, "←", ["LEFT"], 1), (111, "↑", ["UP"], 1), (116, "↓", ["DOWN"], 1),
-     (114, "→", ["RIGHT"], 1)],
-]
+def disposition():
+    try:
+        kb = json.loads(subprocess.check_output(["hyprctl", "getoption", "input:kb_layout", "-j"]))["str"]
+    except Exception:
+        kb = ""
+    return "fr" if kb.split(",")[0].strip().startswith("fr") else "us"
+
+
+LAYOUT = disposition()
+CTRL = [(37, "Ctrl", [], 1.3), (133, "Super", [], 1.3), (64, "Alt", [], 1.3), (65, tr("Espace"), ["SPACE"], 5.4),
+        (108, "AltGr", [], 1.3), (113, "←", ["LEFT"], 1), (111, "↑", ["UP"], 1), (116, "↓", ["DOWN"], 1),
+        (114, "→", ["RIGHT"], 1)]
+if LAYOUT == "fr":  # AZERTY (latin9)
+    R = [
+        [(49, "²", [], 1)] + [(c, l, [], 1) for c, l in zip(range(10, 20), "1234567890")]
+        + [(20, ")", [], 1), (21, "=", [], 1), (22, tr("Retour"), ["BACKSPACE"], 2)],
+        [(23, "Tab", ["TAB"], 1.5)] + [(c, l, [l], 1) for c, l in zip(range(24, 34), "AZERTYUIOP")]
+        + [(34, "^", [], 1), (35, "$", [], 1), (36, tr("Entrée"), ["RETURN"], 1.5)],
+        [(None, "", [], 1.8)] + [(c, l, [l], 1) for c, l in zip(range(38, 48), "QSDFGHJKLM")]
+        + [(48, "ù", [], 1), (51, "*", [], 1)],
+        [(50, tr("Maj"), [], 1.3), (94, "<", [], 1)] + [(c, l, [l], 1) for c, l in zip(range(52, 58), "WXCVBN")]
+        + [(58, ",", ["comma"], 1), (59, ";", ["semicolon", "PERIOD"], 1), (60, ":", ["colon", "SLASH"], 1),
+           (61, "!", [], 1), (62, tr("Maj"), [], 1.7)],
+        CTRL]
+else:  # QWERTY (us) ; shortcut: les autres dispositions (de, es...) sont dessinées en QWERTY us, à étendre au besoin
+    R = [
+        [(49, "`", [], 1)] + [(c, l, [], 1) for c, l in zip(range(10, 20), "1234567890")]
+        + [(20, "-", [], 1), (21, "=", [], 1), (22, tr("Retour"), ["BACKSPACE"], 2)],
+        [(23, "Tab", ["TAB"], 1.5)] + [(c, l, [l], 1) for c, l in zip(range(24, 34), "QWERTYUIOP")]
+        + [(34, "[", [], 1), (35, "]", [], 1), (36, tr("Entrée"), ["RETURN"], 1.5)],
+        [(None, "", [], 1.8)] + [(c, l, [l], 1) for c, l in zip(range(38, 47), "ASDFGHJKL")]
+        + [(47, ";", ["semicolon"], 1), (48, "'", [], 1), (51, "\\", [], 1)],
+        [(50, tr("Maj"), [], 2.3)] + [(c, l, [l], 1) for c, l in zip(range(52, 59), "ZXCVBNM")]
+        + [(59, ",", ["comma"], 1), (60, ".", ["PERIOD"], 1), (61, "/", ["SLASH"], 1), (62, tr("Maj"), [], 2.7)],
+        CTRL]
 MODKEY = {50: "SHIFT", 62: "SHIFT", 37: "CTRL", 133: "SUPER", 64: "ALT"}
-EXTRA = [(110, "Début", ["Home"]), (119, "Suppr", ["Delete", "DELETE"]), (107, "Impr", ["PRINT"])]
+EXTRA = [(110, tr("Début"), ["Home"]), (119, tr("Suppr"), ["Delete", "DELETE"]), (107, tr("Impr"), ["PRINT"])]
 
 
 def rgba(h, a=1.0):
@@ -44,7 +187,7 @@ def charge():
 
 
 def nom_mods(m):
-    return " + ".join(n for n, v in NOMS if m & v) or "(aucun)"
+    return " + ".join(n for n, v in NOMS if m & v) or tr("(aucun)")
 
 
 ETAT = os.path.expanduser("~/.config/omarchy/clavier.json")
@@ -137,7 +280,7 @@ def groupe_de(desc):
 
 class App(Gtk.Window):
     def __init__(self):
-        super().__init__(title="Clavier Omint")
+        super().__init__(title=tr("Clavier Omint"))
         self.binds, self.mask, self.hover, self.deplace = charge(), 64, None, None
         self.touches = []  # (x, y, w, h, code, label, keysyms)
         y = 0
@@ -159,20 +302,20 @@ class App(Gtk.Window):
         box = Gtk.VBox(); self.add(box)
         self.pile = Gtk.Stack()
         haut = Gtk.HBox(spacing=6); haut.set_margin_start(24); haut.set_margin_end(24); haut.set_margin_top(12)
-        haut.pack_start(Gtk.Label(label="Affichage :"), False, False, 0)
+        haut.pack_start(Gtk.Label(label=tr("Affichage :")), False, False, 0)
         bascul = Gtk.StackSwitcher(); bascul.set_stack(self.pile); haut.pack_start(bascul, False, False, 8)
-        haut.pack_start(Gtk.Label(label="Combinaison :"), False, False, 0)
+        haut.pack_start(Gtk.Label(label=tr("Combinaison :")), False, False, 0)
         self.tb, self.sync = {}, False
         for nom, v in NOMS:
-            b = Gtk.ToggleButton(label=nom.capitalize() if nom != "SHIFT" else "Maj")
+            b = Gtk.ToggleButton(label=nom.capitalize() if nom != "SHIFT" else tr("Maj"))
             b.set_active(bool(v & self.mask)); b.connect("toggled", self.bascule, v)
             self.tb[v] = b; haut.pack_start(b, False, False, 0)
         self.q, self.res = "", []
-        rech = Gtk.SearchEntry(placeholder_text="Chercher un raccourci (ex. volume, capture)")
+        rech = Gtk.SearchEntry(placeholder_text=tr("Chercher un raccourci (ex. volume, capture)"))
         rech.connect("search-changed", self.cherche); rech.connect("activate", self.va_au_premier)
         haut.pack_start(rech, True, True, 12)
-        leg = Gtk.Label(); leg.set_markup(f'<span foreground="{ACC}">■</span> raccourci   '
-                                          f'<span foreground="{FG}">□</span> libre')
+        leg = Gtk.Label(); leg.set_markup(f'<span foreground="{ACC}">■</span> ' + tr("raccourci") + '   '
+                                          f'<span foreground="{FG}">□</span> ' + tr("libre"))
         haut.pack_start(leg, False, False, 0)
         box.pack_start(haut, False, False, 0)
         self.msg = ""
@@ -181,15 +324,15 @@ class App(Gtk.Window):
         self.zone.connect("draw", self.dessine)
         self.zone.connect("motion-notify-event", self.survol)
         self.zone.connect("button-press-event", self.clic)
-        self.pile.add_titled(self.zone, "clavier", "Clavier")
+        self.pile.add_titled(self.zone, "clavier", tr("Clavier"))
         self.liste = Gtk.VBox(spacing=4); self.liste.set_margin_start(24); self.liste.set_margin_end(24)
         defil = Gtk.ScrolledWindow(); defil.set_size_request(700, 370); defil.add(self.liste)
-        self.pile.add_titled(defil, "groupes", "Par groupe")
+        self.pile.add_titled(defil, "groupes", tr("Par groupe"))
         box.pack_start(self.pile, False, False, 8)
         self.info = Gtk.Label(); self.info.set_xalign(0); self.info.set_margin_start(24)
         self.info.set_line_wrap(True); self.info.set_max_width_chars(90); self.info.set_selectable(False)
         box.pack_start(self.info, True, True, 8)
-        bas = Gtk.Button(label="Tout réinitialiser (supprimer mes changements)")
+        bas = Gtk.Button(label=tr("Tout réinitialiser (supprimer mes changements)"))
         bas.connect("clicked", self.reinit); bas.set_margin_start(24); bas.set_margin_bottom(10)
         bas.set_halign(Gtk.Align.START); box.pack_start(bas, False, False, 0)
         self.connect("key-press-event", self.touche)
@@ -262,7 +405,7 @@ class App(Gtk.Window):
 
     def cherche(self, e):
         self.q = e.get_text().strip().casefold()
-        self.res = [b for b in self.binds if self.q and self.q in (b["description"] or "").casefold()]
+        self.res = [b for b in self.binds if self.q and self.q in cherchable(b)]
         self.groupes(); self.maj_info(); self.zone.queue_draw()
 
     def va_au_premier(self, e):
@@ -280,7 +423,8 @@ class App(Gtk.Window):
             else:
                 self.destroy()
 
-    def applique(self, ops, msg="Enregistré."):
+    def applique(self, ops, msg=None):
+        msg = msg or tr("Enregistré.")
         ecris(ops)
         self.binds = charge(); self.cherche_maj(); self.groupes(); self.zone.queue_draw(); self.dit("✔ " + msg)
 
@@ -290,14 +434,14 @@ class App(Gtk.Window):
         noms = {t[4]: t[5] for t in self.touches}
         par = {}
         for b in self.binds:
-            if b["key"].startswith(("mouse", "switch")) or (self.q and self.q not in (b["description"] or "").casefold()):
+            if b["key"].startswith(("mouse", "switch")) or (self.q and self.q not in cherchable(b)):
                 continue
             par.setdefault(groupe_de(b["description"]), []).append(b)
         for nom in [g[0] for g in GROUPES] + ["Applications"]:
             lst = sorted(par.get(nom, []), key=lambda b: (b["modmask"], b["key"], b["keycode"]))
             if not lst:
                 continue
-            t = Gtk.Label(xalign=0); t.set_markup(f'<span foreground="{ACC}" size="13000" weight="bold">{nom} ({len(lst)})</span>')
+            t = Gtk.Label(xalign=0); t.set_markup(f'<span foreground="{ACC}" size="13000" weight="bold">{GLib_esc(tr(nom))} ({len(lst)})</span>')
             t.set_margin_top(10); self.liste.pack_start(t, False, False, 0)
             for b in lst:
                 cle = b["key"] or noms.get(b["keycode"], f"code:{b['keycode']}")
@@ -305,8 +449,8 @@ class App(Gtk.Window):
                 c = Gtk.Label(xalign=0); c.set_width_chars(30)
                 c.set_markup(f"<tt><b>{GLib_esc(nom_mods(b['modmask']).replace('(aucun)', '').strip(' +') + (' + ' if b['modmask'] else '') + cle)}</b></tt>")
                 ligne.pack_start(c, False, False, 0)
-                ligne.pack_start(Gtk.Label(label=b["description"] or b["arg"], xalign=0), True, True, 0)
-                bm, bs = Gtk.Button(label="Déplacer…"), Gtk.Button(label="Supprimer")
+                ligne.pack_start(Gtk.Label(label=desc_de(b), xalign=0), True, True, 0)
+                bm, bs = Gtk.Button(label=tr("Déplacer…")), Gtk.Button(label=tr("Supprimer"))
                 bm.connect("clicked", lambda _, b=b: (self.pile.set_visible_child_name("clavier"), self.debute(b)))
                 bs.connect("clicked", lambda _, b=b: self.supprime(b))
                 ligne.pack_start(bm, False, False, 0); ligne.pack_start(bs, False, False, 0)
@@ -314,7 +458,7 @@ class App(Gtk.Window):
         self.liste.show_all()
 
     def cherche_maj(self):
-        self.res = [b for b in self.binds if self.q and self.q in (b["description"] or "").casefold()]
+        self.res = [b for b in self.binds if self.q and self.q in cherchable(b)]
 
     def erreur(self, txt):
         d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
@@ -339,40 +483,40 @@ class App(Gtk.Window):
                     o["to"] = new; break
             else:
                 ops.append({"t": "move", "from": old, "to": new})
-            self.applique(ops, f"Déplacé : {old} → {new}")
+            self.applique(ops, tr("Déplacé : {old} → {new}").format(old=old, new=new))
         else:
             self.maj_info()
 
     def ouvre(self, t):
-        d = Gtk.Dialog(title=f"Touche {t[5]}", transient_for=self, modal=True)
-        d.add_button("Fermer", Gtk.ResponseType.CLOSE)
+        d = Gtk.Dialog(title=tr("Touche {k}").format(k=t[5]), transient_for=self, modal=True)
+        d.add_button(tr("Fermer"), Gtk.ResponseType.CLOSE)
         d.set_default_size(620, 100)
         box = d.get_content_area(); box.set_spacing(6); box.set_margin_start(12); box.set_margin_end(12)
         liens = sorted(self.liens(t), key=lambda b: b["modmask"])
-        box.add(Gtk.Label(label=f"Raccourcis sur la touche {t[5]} :" if liens else f"Aucun raccourci sur {t[5]}.", xalign=0))
+        box.add(Gtk.Label(label=tr("Raccourcis sur la touche {k} :").format(k=t[5]) if liens else tr("Aucun raccourci sur {k}.").format(k=t[5]), xalign=0))
         for b in liens:
             ligne = Gtk.HBox(spacing=6)
-            ligne.pack_start(Gtk.Label(label=f"{nom_mods(b['modmask'])} : {b['description'] or b['arg']}", xalign=0), True, True, 0)
-            bm, bs = Gtk.Button(label="Déplacer…"), Gtk.Button(label="Supprimer")
+            ligne.pack_start(Gtk.Label(label=f"{nom_mods(b['modmask'])} : {desc_de(b)}", xalign=0), True, True, 0)
+            bm, bs = Gtk.Button(label=tr("Déplacer…")), Gtk.Button(label=tr("Supprimer"))
             bm.connect("clicked", lambda _, b=b: (d.destroy(), self.debute(b)))
             bs.connect("clicked", lambda _, b=b: (d.destroy(), self.supprime(b)))
             ligne.pack_start(bm, False, False, 0); ligne.pack_start(bs, False, False, 0)
             box.add(ligne)
         nouv = combo(self.mask, cle_de(t))
         box.add(Gtk.Separator())
-        box.add(Gtk.Label(label=f"Nouveau raccourci : {nouv}" + ("   (remplacera l'existant)" if self.occupe(nouv) else ""), xalign=0))
-        desc, cmd = Gtk.Entry(placeholder_text="Description (ex. Ouvrir le navigateur)"), Gtk.Entry(placeholder_text="Commande (ex. firefox)")
+        box.add(Gtk.Label(label=tr("Nouveau raccourci : {c}").format(c=nouv) + (tr("   (remplacera l'existant)") if self.occupe(nouv) else ""), xalign=0))
+        desc, cmd = Gtk.Entry(placeholder_text=tr("Description (ex. Ouvrir le navigateur)")), Gtk.Entry(placeholder_text=tr("Commande (ex. firefox)"))
         apps = sorted((a for a in Gio.AppInfo.get_all() if a.should_show()), key=lambda a: a.get_name().casefold())
-        choix = Gtk.ComboBoxText(); choix.append_text("Choisir une application installée (facultatif)"); choix.set_active(0)
+        choix = Gtk.ComboBoxText(); choix.append_text(tr("Choisir une application installée (facultatif)")); choix.set_active(0)
         for a in apps:
             choix.append_text(a.get_name())
         def remplit(c):
             i = c.get_active()
             if i > 0:
                 a = apps[i - 1]
-                desc.set_text("Ouvrir " + a.get_name()); cmd.set_text("gtk-launch " + a.get_id().removesuffix(".desktop"))
+                desc.set_text(tr("Ouvrir {app}").format(app=a.get_name())); cmd.set_text("gtk-launch " + a.get_id().removesuffix(".desktop"))
         choix.connect("changed", remplit)
-        ok = Gtk.Button(label="Créer le raccourci"); ok.get_style_context().add_class("suggested-action")
+        ok = Gtk.Button(label=tr("Créer le raccourci")); ok.get_style_context().add_class("suggested-action")
         cmd.connect("activate", lambda _: ok.clicked())
         ok.connect("clicked", lambda _: (d.destroy(), self.cree(nouv, desc.get_text().strip(), cmd.get_text().strip())))
         box.add(choix); box.add(desc); box.add(cmd); box.add(ok)
@@ -382,22 +526,22 @@ class App(Gtk.Window):
         self.deplace = b; self.maj_info()
 
     def supprime(self, b):
-        ops = ops_lis(); retire(ops, combo_de(b)); self.applique(ops, f"Supprimé : {combo_de(b)}")
+        ops = ops_lis(); retire(ops, combo_de(b)); self.applique(ops, tr("Supprimé : {c}").format(c=combo_de(b)))
 
     def cree(self, nouv, desc, cmd):
         if not cmd:
-            return self.erreur("La commande est vide.")
+            return self.erreur(tr("La commande est vide."))
         ops = ops_lis()
         if self.occupe(nouv):
             retire(ops, nouv)
         ops.append({"t": "bind", "keys": nouv, "desc": desc or cmd, "cmd": cmd})
-        self.applique(ops, f"Créé : {nouv}")
+        self.applique(ops, tr("Créé : {c}").format(c=nouv))
 
     def reinit(self, _):
         d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
-                              buttons=Gtk.ButtonsType.YES_NO, text="Supprimer tous vos changements de raccourcis ?")
+                              buttons=Gtk.ButtonsType.YES_NO, text=tr("Supprimer tous vos changements de raccourcis ?"))
         if d.run() == Gtk.ResponseType.YES:
-            d.destroy(); self.applique([], "Tous vos changements sont supprimés.")
+            d.destroy(); self.applique([], tr("Tous vos changements sont supprimés."))
         else:
             d.destroy()
 
@@ -405,27 +549,26 @@ class App(Gtk.Window):
         if self.msg and not self.deplace:
             txt = GLib_esc(self.msg)
         elif self.q and not self.deplace:
-            txt = (f"{len(self.res)} résultat(s) pour « {GLib_esc(self.q)} » (Entrée : afficher la combinaison du premier)\n" +
-                   "\n".join(f"{nom_mods(b['modmask'])} + {GLib_esc(b['key'] or 'code:' + str(b['keycode']))} : {GLib_esc(b['description'])}"
+            txt = (tr("{n} résultat(s) pour « {q} » (Entrée : afficher la combinaison du premier)").format(n=len(self.res), q=GLib_esc(self.q)) + "\n" +
+                   "\n".join(f"{nom_mods(b['modmask'])} + {GLib_esc(b['key'] or 'code:' + str(b['keycode']))} : {GLib_esc(desc_de(b))}"
                              for b in self.res[:12]))
         elif self.deplace:
-            txt = (f"Déplacer <b>{GLib_esc(self.deplace['description'])}</b> ({nom_mods(self.deplace['modmask'])}) : "
-                   f"réglez Super, Ctrl, Alt, Maj puis cliquez la nouvelle touche. Échap annule.<br/>"
-                   f"Combinaison choisie : <b>{nom_mods(self.mask)}</b>").replace("<br/>", "\n")
+            txt = (tr("Déplacer <b>{d}</b> ({m}) : réglez Super, Ctrl, Alt, Maj puis cliquez la nouvelle touche. Échap annule.").format(
+                       d=GLib_esc(desc_de(self.deplace)), m=nom_mods(self.deplace["modmask"])) + "\n" +
+                   tr("Combinaison choisie : <b>{m}</b>").format(m=nom_mods(self.mask)))
         elif self.hover:
             lignes = sorted(self.liens(self.hover), key=lambda b: b["modmask"])
             txt = f"<b>{self.hover[5]}</b>\n" + "\n".join(
-                f"{nom_mods(b['modmask'])} : {GLib_esc(b['description'] or b['arg'])}" for b in lignes
-            ) if lignes else f"<b>{self.hover[5]}</b> : aucun raccourci"
+                f"{nom_mods(b['modmask'])} : {GLib_esc(desc_de(b))}" for b in lignes
+            ) if lignes else tr("<b>{k}</b> : aucun raccourci").format(k=self.hover[5])
         else:
             aff = {id(t) for t in self.touches for b in self.liens(t) if b["modmask"] == self.mask}
             speciaux = [b for b in self.binds if b["modmask"] == self.mask and (
                 b["key"].startswith(("XF86", "mouse", "switch")))]
-            txt = (f"Combinaison : <b>{nom_mods(self.mask)}</b>  -  {len(aff)} touches liées. "
-                   "Cliquez une touche pour ajouter, déplacer ou supprimer un raccourci. Survolez pour le détail.")
+            txt = tr("Combinaison : <b>{m}</b>  -  {n} touches liées. Cliquez une touche pour ajouter, déplacer ou supprimer un raccourci. Survolez pour le détail.").format(m=nom_mods(self.mask), n=len(aff))
             if speciaux:
-                txt += "\n\nTouches spéciales : " + " | ".join(
-                    f"{b['key']} : {GLib_esc(b['description'])}" for b in speciaux[:14])
+                txt += "\n\n" + tr("Touches spéciales : ") + " | ".join(
+                    f"{b['key']} : {GLib_esc(desc_de(b))}" for b in speciaux[:14])
         self.info.set_markup(f'<span foreground="{FG}" size="12000">{txt}</span>')
 
 

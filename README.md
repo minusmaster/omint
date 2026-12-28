@@ -88,7 +88,7 @@ Gérés par les panneaux de la barre Omarchy (couplage Bluetooth, choix de la so
 | Installation complète sur un disque réel | **Pas encore testée** |
 | Démarrage BIOS (legacy) | **Pas encore testé** |
 | Wi-Fi et Bluetooth sur du matériel réel depuis le live | **Pas encore testé** |
-| Clavier visuel et réglage des écrans (affichage sur un écran, un seul testé) | **Testés sur une machine** |
+| Clavier visuel et réglage des écrans (affichage sur un écran, un seul testé) | **Testés sur une machine** | (interface en français ou en anglais selon la langue de la session)
 
 Utilisez-le d'abord dans une machine virtuelle ou sur une machine dont vous pouvez perdre les données. Les retours et les rapports de bugs sont les bienvenus dans les *Issues*.
 
