@@ -124,6 +124,19 @@ cp -a "$B/theme-omint" /etc/skel/.config/omarchy/themes/omint
 sed -i 's/Tokyo Night/Omint/g' /opt/omarchy/bin/omarchy-provision-first-run
 grep -q 'omarchy-theme-set "Omint"' /opt/omarchy/bin/omarchy-provision-first-run
 
+# 7b. Aucune trace de la machine de build dans /opt/omarchy (copié d'une machine personnelle).
+python3 -I - <<'PY'
+import re
+p = "/opt/omarchy/quickshell/0.3.1/bin/quickshell"
+b = open(p, "rb").read()
+# chemins de compilation /home/<utilisateur>/omarchy-mint/ : même longueur, nom neutre
+b2 = re.sub(rb"/home/([a-z_][a-z0-9_-]*)/omarchy-mint/", lambda m: b"/home/" + b"x" * len(m.group(1)) + b"/omarchy-mint/", b)
+open(p, "wb").write(b2)
+print("quickshell : %d chemins de compilation neutralisés" % len(re.findall(rb"/home/[a-z_][a-z0-9_-]*/omarchy-mint/", b)))
+PY
+sed -i '10s/(choix de [A-Za-z]*, /(choix du mainteneur, /' /opt/omarchy/bin/omarchy-update
+chown -R root:root /usr/share/fonts/truetype/JetBrainsMonoNerd /etc/skel
+
 # 8. Nettoyage : rien de la machine de build ne reste dans l'image.
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /root/.cache /root/.bash_history

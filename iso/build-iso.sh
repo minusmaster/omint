@@ -53,7 +53,7 @@ PY
   umount_all
   # Aucune trace de la machine d'origine ni du build.
   # LEAK_PATTERN : motif (regex étendue) à ne jamais retrouver dans l'image, par défaut l'utilisateur qui lance le build.
-  if grep -rIlE -e "${LEAK_PATTERN:-${SUDO_USER:-$USER}}" "$ROOT/opt/omarchy/perso" "$ROOT/etc/skel" 2>/dev/null | grep .; then
+  if { grep -rIlE -e "${LEAK_PATTERN:-${SUDO_USER:-$USER}}" "$ROOT/etc/skel"; grep -rlaiE -e "${LEAK_PATTERN:-${SUDO_USER:-$USER}}" "$ROOT/opt/omarchy"; } 2>/dev/null | grep .; then
     echo "ERREUR : donnée personnelle dans l'image (fichiers ci-dessus)" >&2; exit 1
   fi
 fi
