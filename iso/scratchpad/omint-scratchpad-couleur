@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Bordure orange des onglets de groupe dans le scratchpad : Hyprland n'a pas de règle de fenêtre pour la
+couleur de bordure d'un groupe, on change donc le réglage global tant que le scratchpad est affiché.
+À la sortie, « hyprctl reload » rend la couleur du thème."""
+import os, socket, subprocess
+
+ORANGE = 'hl.config({ group = { col = { border_active = "rgb(ff9e3b)" } } })'
+sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket2.sock")
+s = socket.socket(socket.AF_UNIX)
+s.connect(sock)
+shown = False
+buf = b""
+while True:
+    data = s.recv(4096)
+    if not data:
+        break
+    buf += data
+    *lines, buf = buf.split(b"\n")
+    for line in lines:
+        if not line.startswith(b"activespecial>>"):
+            continue
+        on = line[len(b"activespecial>>"):].startswith(b"special:")
+        if on != shown:
+            shown = on
+            subprocess.run(["hyprctl", "eval", ORANGE] if on else ["hyprctl", "reload"], capture_output=True)
