@@ -1,0 +1,208 @@
+/* Odysseus — mise en page. Aucune couleur fixe : tout vient du thème GTK actif
+   (Adwaita, couleur d'accentuation du système, ou thème installé dans ~/.config/gtk-4.0). */
+
+/* --- Barre latérale --------------------------------------------- */
+.sidebar-pane headerbar { background: transparent; box-shadow: none; }
+.sidebar-heading {
+  margin: 12px 18px 2px 18px;
+  font-size: 0.78em; font-weight: 700; letter-spacing: 0.06em; opacity: 0.55;
+}
+.sidebar-separator { margin: 6px 12px; opacity: 0.5; }
+.navigation-sidebar { background: transparent; }
+.navigation-sidebar > row { border-radius: 8px; margin: 1px 8px; min-height: 34px; }
+/* nombre d'éléments de la corbeille, comme un compteur de courriels (couleur d'accent du thème) */
+.trash-count { background-color: @accent_bg_color; color: @accent_fg_color; border-radius: 999px;
+               padding: 0 7px; min-width: 10px; font-size: smaller; font-weight: bold; }
+.row-eject { min-height: 22px; min-width: 22px; padding: 0; opacity: 0.75; }
+.navigation-sidebar > row.drop-row,
+.navigation-sidebar.drop-bookmark { box-shadow: inset 0 0 0 2px alpha(@accent_bg_color, 0.7); }
+
+/* --- Barre de chemin (comme Nautilus) ---------------------------- */
+.path-bar { min-height: 34px; }
+.path-crumbs-frame {
+  border-radius: 8px;
+  background: alpha(currentColor, 0.08);
+  padding: 0 4px;
+}
+.path-bar.compact .path-crumbs-frame { border-radius: 6px; margin: 4px 6px; }
+.path-crumbs { min-height: 34px; }
+.path-bar.compact .path-crumbs { min-height: 28px; }
+.path-button { padding: 2px 8px; min-height: 26px; border-radius: 6px; }
+.path-button.current { font-weight: 700; }
+.path-sep { margin: 0 1px; opacity: 0.45; }
+.path-entry { border-radius: 8px; }
+/* Taper pour aller au fichier : ce qui a été tapé, en bas au centre */
+.type-ahead { margin-bottom: 18px; padding: 6px 14px; border-radius: 999px; }
+/* Suggestions sous le champ de chemin, aérées comme celles de Nautilus */
+.path-suggestions { background: transparent; }
+.path-suggestions > row { padding: 7px 10px; border-radius: 6px; }
+.path-menu { min-height: 26px; min-width: 26px; padding: 0; border-radius: 6px; }
+.path-menu > button { background: none; box-shadow: none; border-radius: 6px; }
+.path-menu > button:hover { background: alpha(currentColor, 0.07); }
+.path-menu > button:checked { background: alpha(currentColor, 0.1); }
+.path-button.drop-row { box-shadow: inset 0 0 0 2px alpha(@accent_bg_color, 0.7); }
+
+/* --- Zone de fichiers --------------------------------------------- */
+/* Fond et texte « fenêtre » du thème, plutôt que le fond « vue » (semi-transparent dans
+   certains thèmes, il délave la liste). */
+.file-pane scrolledwindow,
+columnview.file-view,
+columnview.file-view > listview,
+columnview.file-view > header,
+gridview.file-grid,
+.miller-view, .miller-list {
+  background: transparent;
+  color: @window_fg_color;
+}
+
+/* Mêmes dimensions que la vue liste de Nautilus */
+/* Marges latérales de Nautilus : lignes à 12 px des bords, textes à 24 px.
+   La marge se met sur la vue entière : une marge sur les lignes décale les cellules sans
+   réduire leur largeur, et la dernière colonne déborde (dates coupées au bord). */
+columnview.file-view { margin: 0 12px; }
+.file-view > listview > row { border-radius: 6px; }
+.file-view > listview > row > cell { padding: 6px; }
+.file-view > listview > row > cell:first-child { padding-left: 12px; }
+.file-view > listview > row > cell:last-child { padding-right: 12px; }
+.file-view > header > button:first-child { padding-left: 12px; }
+.file-view > header > button:last-child { padding-right: 12px; }
+.file-view.compact > listview > row > cell { padding-top: 8px; padding-bottom: 7px; }
+.file-view > header > button { font-weight: 700; font-size: 0.85em; }
+/* Comme Nautilus : espace sous le dernier élément, la barre d'info du bas ne le cache jamais
+   une fois la liste défilée tout en bas */
+columnview.file-view > listview { padding-bottom: 36px; }
+listview.miller-list { padding-bottom: 36px; }
+.numeric { font-feature-settings: "tnum"; }
+
+/* Vue grille : celle de Nautilus 46 (18 px autour, 6 px entre les cases ; GRID_* dans views.py) */
+.file-grid { padding: 18px 18px 48px; border-spacing: 6px; }
+.file-grid > child { border-radius: 12px; padding: 0; }
+.grid-cell { padding: 6px; }
+image.thumbnail { border-radius: 4px; }
+
+/* Éléments copiés (Ctrl+C) : petite barre verticale de la couleur d'accentuation */
+.copy-mark { min-width: 3px; margin: 2px 0; border-radius: 2px; }
+.copy-mark.copied { background: @accent_color; }
+.grid-cell .copy-mark { min-width: 4px; margin: 14px 0; }
+
+/* Vue en colonnes */
+.miller-column { border-right: 1px solid alpha(currentColor, 0.08); }
+.miller-column.focused { background: alpha(@accent_bg_color, 0.04); }
+.miller-resize-handle { background: alpha(currentColor, 0.05); }
+.miller-resize-handle:hover { background: alpha(@accent_bg_color, 0.5); }
+.miller-chevron { opacity: 0.45; }
+
+/* Déposer */
+.file-pane.drop-hover,
+.miller-column.drop-hover { box-shadow: inset 0 0 0 3px alpha(@accent_bg_color, 0.6); }
+.drop-row { box-shadow: inset 0 0 0 2px alpha(@accent_bg_color, 0.8); border-radius: 6px; }
+.drag-icon { padding: 4px; }
+.drag-count {
+  background: @accent_bg_color; color: @accent_fg_color; border-radius: 999px;
+  padding: 0 7px; font-weight: 800;
+}
+
+/* Barre d'info (comme Nautilus) : collée au coin bas-droit, bordure du thème en haut et à gauche */
+.floating-bar {
+  padding: 6px 12px; min-height: 18px;
+  background-color: @view_bg_color; color: @view_fg_color;
+  border-width: 1px 0 0 1px; border-style: solid; border-color: @borders;
+  border-radius: 8px 0 0 0;
+}
+.floating-bar { transition: opacity 150ms ease-out; }
+.floating-bar.hidden { opacity: 0; }
+
+/* Double panneau : panneau actif repérable */
+.file-pane { border-top: 2px solid transparent; }
+.file-pane.active-pane { border-top: 2px solid alpha(@accent_bg_color, 0.85); }
+.dual-bar button { min-width: 34px; }
+.destructive-trash:hover { background: alpha(@error_color, 0.15); }
+
+/* --- Bandeaux ------------------------------------------------------ */
+.archive-strip {
+  padding: 12px 18px;
+  background: alpha(@accent_bg_color, 0.08);
+  border-bottom: 1px solid alpha(currentColor, 0.1);
+}
+.trash-bar {
+  padding: 8px 14px;
+  background: alpha(currentColor, 0.05);
+  border-bottom: 1px solid alpha(currentColor, 0.1);
+}
+.badge {
+  padding: 1px 8px; border-radius: 6px; font-size: 0.75em; font-weight: 800;
+  letter-spacing: 0.05em; background: alpha(@accent_bg_color, 0.15); color: @accent_color;
+}
+.badge-lock { background: alpha(@warning_color, 0.2); color: @warning_color; }
+statuspage.compact > scrolledwindow > viewport > box { margin: 24px; }
+
+/* --- Aperçu ------------------------------------------------------- */
+.preview-panel { border-left: 1px solid alpha(currentColor, 0.1); }
+.preview-title { font-weight: 800; font-size: 1.1em; }
+.preview-text { font-family: monospace; font-size: 0.85em; }
+.preview-image { border-radius: 8px; }
+.info-key { opacity: 0.6; }
+
+/* --- Opérations ----------------------------------------------------- */
+.operations-button { padding: 2px 8px; }
+.job-progress trough { min-height: 6px; border-radius: 999px; }
+.job-progress progress { min-height: 6px; border-radius: 999px; }
+.job-row.error .heading { color: @error_color; }
+.job-row.success image:first-child { color: @success_color; }
+
+/* --- Dialogues ---------------------------------------------------- */
+.dialog-hero { padding: 16px; border-radius: 12px; background: alpha(@accent_bg_color, 0.08); }
+.hero-icon { color: @accent_color; }
+.info-hero { padding: 8px 0 4px 0; }
+.command-label { font-size: 0.85em; opacity: 0.85; }
+levelbar.ratio-bar trough { min-height: 5px; border-radius: 999px; }
+levelbar.ratio-bar block.filled, levelbar.ratio-bar block.empty { border-radius: 999px; }
+.keycap {
+  font-family: monospace; font-size: 0.85em; padding: 2px 8px; border-radius: 6px;
+  background: alpha(currentColor, 0.08); border: 1px solid alpha(currentColor, 0.15);
+}
+.search-result { font-family: monospace; }
+.diff-old { color: @error_color; text-decoration: line-through; }
+.diff-new { color: @success_color; }
+.terminal-view { font-family: monospace; font-size: 0.9em; }
+.pdf-thumb { border-radius: 4px; box-shadow: 0 1px 3px alpha(black, 0.3); }
+.small-pill { padding: 4px 14px; min-height: 0; }
+
+/* Autres emplacements (comme Nautilus) */
+.other-heading { font-weight: 700; margin: 12px 12px 6px 12px; }
+.other-list { background: transparent; border-top: 1px solid @borders; }
+.other-list > row { padding: 0 6px; }
+.other-status { margin: 6px 18px; }
+/* Page « Ce PC » : tuiles comme l'Explorateur de Windows, couleurs du thème */
+.thispc-content { padding-bottom: 24px; }
+.thispc-flow { margin: 0 12px; }
+.thispc-tile { padding: 10px 12px; border-radius: 8px; min-width: 220px; }
+.thispc-tile levelbar { min-width: 120px; }
+.thispc-tile levelbar block { min-height: 6px; border-radius: 3px; }
+.thispc-tile levelbar block.disk-ok { background-color: @accent_bg_color; }
+.thispc-tile levelbar block.disk-full { background-color: @error_color; }
+.other-connect { padding: 6px; border-top: 1px solid @borders; }
+
+/* Fenêtre administrateur : bandeau aux couleurs d'avertissement du thème */
+banner.admin-banner > revealer > widget { background-color: @warning_bg_color; color: @warning_fg_color; }
+
+/* « Ouvrir avec… » : la liste (treeview de Gtk.AppChooserWidget) laisse voir le fond de la fenêtre,
+   comme dans Nautilus, et ses icônes ont la taille de celles de Nautilus */
+.odysseus-app-chooser,
+.odysseus-app-chooser scrolledwindow,
+.odysseus-app-chooser treeview.view:not(:selected) { background: transparent; }
+.odysseus-app-chooser treeview.view { -gtk-icon-size: 32px; }
+
+/* Renommage multiple : comme Nautilus 46 (style.css) */
+.batch-rename-preview { border-top: 1px solid @borders; }
+.batch-rename-preview row.conflict-row { background: @warning_bg_color; color: @warning_fg_color; }
+
+/* Fenêtre d'archive (comme Archive Browser) : listes sur le fond de la fenêtre, comme la zone des fichiers */
+.archive-browser listview { background: none; }
+.archive-browser listview > row { padding: 0 8px; margin: 1px 6px; border-radius: 6px; }
+.archive-browser-row { min-height: 30px; }
+.archive-browser-header { padding: 2px 20px 4px 20px; }
+.archive-browser-folder.drop-hover { box-shadow: inset 0 0 0 3px alpha(@accent_bg_color, 0.6); }
+
+/* Étoile des favoris (nautilus-star-cell) : atténuée, nette au survol */
+.nautilus-list-view .star:hover { opacity: 1; }

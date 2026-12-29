@@ -130,6 +130,7 @@ docs/       notes de portage d'Omarchy sur Mint
 - **[Omarchy](https://omarchy.org)** (DHH / 37signals), licence MIT : l'interface.
 - **[Hyprland](https://hyprland.org)** (BSD-3), **[Quickshell](https://quickshell.org)** (LGPL-3), **Qt** (LGPL-3), **uwsm**, **foot**.
 - **[Linux Mint](https://linuxmint.com)** et **Ubuntu** : la base de la distribution.
+- **[Odysseus](https://github.com/ToFpon/Odysseus)** (ToFpon), licence **GPL-3.0** : le gestionnaire de fichiers par défaut. Une copie de ses sources (commit `226f7ca`) est dans `iso/odysseus/`, sous sa propre licence (`iso/odysseus/LICENSE`), indépendante de la licence MIT du reste du dépôt.
 - Le code propre à Omint (ce dépôt) est sous licence **MIT** (voir [`LICENSE`](LICENSE)). Le logo et le thème Omint sont fournis avec ce dépôt sous la même licence.
 
 Omint n'est ni affilié à Linux Mint ni approuvé par lui. « Linux Mint » est une marque de son propriétaire : le nom a été retiré de l'image, qui indique seulement être basée sur cette distribution.

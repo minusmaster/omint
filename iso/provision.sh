@@ -30,6 +30,20 @@ for p in notification-daemon dunst mako-notifier sway-notification-center; do
   ! dpkg -s "$p" >/dev/null 2>&1 || { echo "ERREUR : $p installé" >&2; exit 1; }
 done
 
+# 3b. Odysseus (gestionnaire de fichiers GTK4, GPL-3.0, projet de ToFpon) : installé pour tous dans /usr/local,
+# avec les paquets facultatifs dont il tire ses fonctions (archives, PDF, vidéo, recherche, photos, favoris), et par défaut.
+apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 python3-cairo python3-gi-cairo \
+  python3-mutagen 7zip qpdf ghostscript ffmpeg ffmpegthumbnailer poppler-utils lbzip2 pigz ripgrep mkvtoolnix \
+  gir1.2-gexiv2-0.10 gir1.2-poppler-0.18 gir1.2-tracker-3.0
+PREFIX=/usr/local sh "$R/iso/odysseus/install.sh"
+test -x /usr/local/bin/odysseus
+install -D -m 0644 "$R/iso/odysseus/LICENSE" /usr/share/doc/odysseus/LICENSE
+install -d /etc/skel/.config
+printf '[Default Applications]\ninode/directory=io.github.odysseus.Odysseus.desktop\n' >/etc/skel/.config/mimeapps.list
+for p in notification-daemon dunst mako-notifier sway-notification-center; do
+  ! dpkg -s "$p" >/dev/null 2>&1 || { echo "ERREUR : $p installé" >&2; exit 1; }
+done
+
 # 4. Sessions LightDM : seule « Hyprland (Omarchy) » ; session par défaut du live et de l'installation.
 install -m 0644 "$R/system/wayland-sessions/hyprland-omarchy.desktop" /usr/share/wayland-sessions/hyprland-omarchy.desktop
 for f in hyprland hyprland-uwsm; do
