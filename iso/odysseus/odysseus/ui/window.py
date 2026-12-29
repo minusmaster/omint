@@ -823,6 +823,8 @@ class MainWindow(FileActions, ArchiveActions, ToolActions, Adw.ApplicationWindow
         self._add_toggle("show-hidden", settings["show_hidden"], lambda v: settings.__setitem__("show_hidden", v))
         self._add_toggle("dual", False, self._set_dual)
         self._add_toggle("preview", settings["preview_visible"] and features.enabled("preview"), self.set_preview)
+        if settings["preview_visible"] and features.enabled("preview"):
+            GLib.idle_add(lambda: (self.set_preview(True), False)[1])   # l'état « ouvert » enregistré construit le panneau
         self.setup_file_actions()
         self.setup_archive_actions()
         self.setup_tool_actions()
