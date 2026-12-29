@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Module de barre Omarchy : indique quand le scratchpad (Super + S) est affiché. Texte vide sinon.
+name=$(hyprctl monitors -j 2>/dev/null | jq -r '[.[] | select(.focused)][0].specialWorkspace.name // ""')
+if [[ $name == special:* ]]; then
+  echo '{"text":"󰖲 SCRATCHPAD","tooltip":"Scratchpad affiché (Super + S pour le masquer)","class":"active"}'
+else
+  echo
+fi

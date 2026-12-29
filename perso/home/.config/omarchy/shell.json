@@ -15,6 +15,13 @@
         },
         {
           "id": "omarchy.workspaces"
+        },
+        {
+          "id": "scratchpad",
+          "type": "command",
+          "exec": "/usr/local/bin/omint-scratchpad-status",
+          "interval": 1,
+          "onClick": "hyprctl dispatch 'hl.dsp.workspace.toggle_special(\"scratchpad\")'"
         }
       ],
       "center": [

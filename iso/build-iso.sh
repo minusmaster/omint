@@ -42,7 +42,7 @@ if has provision; then
 import json, sys
 p = sys.argv[1]; c = json.load(open(p))
 for side, items in c["bar"]["layout"].items():
-    c["bar"]["layout"][side] = [i for i in items if i.get("type") != "command"]
+    c["bar"]["layout"][side] = [i for i in items if i.get("type") != "command" or i.get("id") == "scratchpad"]
 c["cloneSourceRestores"] = []
 json.dump(c, open(p, "w"), indent=2, ensure_ascii=False)
 PY

@@ -40,6 +40,7 @@ test -x /usr/local/bin/odysseus
 install -D -m 0644 "$R/iso/odysseus/LICENSE" /usr/share/doc/odysseus/LICENSE
 install -d /etc/skel/.config
 printf '[Default Applications]\ninode/directory=io.github.odysseus.Odysseus.desktop\n' >/etc/skel/.config/mimeapps.list
+install -D -m 0755 "$R/iso/scratchpad/omint-scratchpad-status" /usr/local/bin/omint-scratchpad-status
 install -d /etc/skel/.config/odysseus
 printf '{"preview_visible": true}\n' >/etc/skel/.config/odysseus/settings.json
 for p in notification-daemon dunst mako-notifier sway-notification-center; do
@@ -90,6 +91,7 @@ cat "$R/iso/clavier/bindings-ajout.lua" >>"$skel/hypr-omarchy/bindings.lua"
 install -m 0755 "$R/iso/bienvenue/omint-bienvenue" /usr/local/bin/omint-bienvenue
 install -D -m 0644 "$R/iso/bienvenue/omint-bienvenue.desktop" /usr/local/share/applications/omint-bienvenue.desktop
 cat "$R/iso/bienvenue/bindings-ajout.lua" >>"$skel/hypr-omarchy/bindings.lua"
+cat "$R/iso/scratchpad/bindings-ajout.lua" >>"$skel/hypr-omarchy/bindings.lua"
 printf 'o.launch_on_start("omint-bienvenue --premier")\n' >>"$skel/hypr-omarchy/autostart.lua"
 
 # Applications Flatpak visibles du lanceur, y compris celles installées après le démarrage.
