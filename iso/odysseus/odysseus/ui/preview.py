@@ -15,13 +15,13 @@ import zipfile
 from collections import OrderedDict
 from typing import Optional
 
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
 from ..backend import fsinfo, media, pdf, scanner, thumbnails
 from ..backend.engine import human_size
 from ..backend.scanner import Rec
 from ..i18n import ntr, tr
-from . import icons
+from . import icons, preview_extra
 from .common import clear_box, full_date, perms_label
 
 TEXT_LIMIT = 64 * 1024
@@ -383,7 +383,10 @@ def build_preview(rec: Rec, show_hidden: bool) -> dict:
                                ("date", tr("Date"))):
                 if tags.get(key):
                     rows.append((label, tags[key]))
+            if ctype.startswith("audio/"):
+                out["audio"] = path
             if ctype.startswith("video/"):
+                out["video"] = path
                 png = thumbnails.lookup(path, rec.mtime, 512) or thumbnails.generate(path, ctype, rec.mtime, 512)
                 if png:
                     out["texture"] = Gdk.Texture.new_from_filename(png)
@@ -436,6 +439,7 @@ def build_preview(rec: Rec, show_hidden: bool) -> dict:
                 out["text"] = "\n".join(lines[:TEXT_LINES]) + ("\n…" if more else "")
                 if not more:
                     rows.append((tr("Lignes"), str(len(lines))))
+        preview_extra.extend(out, path, ext, is_office_document(ctype, rec.name))
     except Exception as e:  # noqa: BLE001
         rows.append((tr("Aperçu"), str(e)))
     return out
@@ -626,7 +630,18 @@ class PreviewPanel(Gtk.Box):
 
     def _apply(self, token, rec, data):
         tex = data.get("texture")
-        if tex is not None:
+        if data.get("video") and os.path.isfile(data["video"]):
+            # lecture dans le panneau (GtkMediaFile/GStreamer) ; en pause dès que le panneau change ou se ferme
+            vid = Gtk.Video(file=Gio.File.new_for_path(data["video"]), autoplay=False, loop=False,
+                            css_classes=["preview-image"], margin_top=6)
+            w, h = (tex.get_width(), tex.get_height()) if tex is not None else (16, 9)
+            avail = max(200, self.get_width() - 24)
+            vid.set_size_request(-1, int(min(520, avail * h / max(w, 1))) + 48)
+            vid.connect("unmap", lambda v: v.get_media_stream() and v.get_media_stream().pause())
+            self.content.append(vid)
+        elif data.get("mesh"):
+            self.content.append(preview_extra.MeshView(data["mesh"], data["mesh_box"]))
+        elif tex is not None:
             pic = Gtk.Picture(paintable=tex, can_shrink=True, content_fit=Gtk.ContentFit.CONTAIN,
                               css_classes=["preview-image"], margin_top=6)
             w, h = tex.get_width(), tex.get_height()
@@ -643,15 +658,28 @@ class PreviewPanel(Gtk.Box):
                     is_alive=lambda: self._token == token and pic.get_parent() is not None,
                     avail_width=lambda: max(200, self.get_width() - 24),
                 )
+        elif data.get("table"):
+            self.content.append(preview_extra.table_widget(data["table"]))
+        elif data.get("markdown"):
+            self.content.append(preview_extra.markdown_widget(data["markdown"]))
         elif data.get("text"):
             tv = Gtk.TextView(editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.NONE,
                               top_margin=8, bottom_margin=8, left_margin=8, right_margin=8,
                               css_classes=["preview-text"])
-            tv.get_buffer().set_text(data["text"])
+            if data.get("tokens"):
+                preview_extra.fill_highlighted(tv.get_buffer(), data["tokens"])
+            else:
+                tv.get_buffer().set_text(data["text"])
             sw = Gtk.ScrolledWindow(child=tv, height_request=320, css_classes=["card"])
             self.content.append(sw)
         else:
             self._big_icon(None, rec)
+        if data.get("audio") and os.path.isfile(data["audio"]):
+            # lecture dans le panneau (barre de lecture GTK/GStreamer) ; en pause quand le panneau change ou se ferme
+            ms = Gtk.MediaFile.new_for_filename(data["audio"])
+            ctl = Gtk.MediaControls(media_stream=ms, margin_top=6)
+            ctl.connect("unmap", lambda c: ms.pause())
+            self.content.append(ctl)
         self._rows(data.get("rows", []))
 
     def _big_icon(self, name: Optional[str], rec: Optional[Rec] = None):

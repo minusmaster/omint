@@ -1,1 +1,2 @@
 https://github.com/ToFpon/Odysseus commit 226f7ca (GPL-3.0, projet de ToFpon)
+Modifications Omint (GPL-3.0) : odysseus/ui/preview.py et odysseus/ui/preview_extra.py (aperçu vidéo, audio, 3D, DXF, polices, archives, CSV, Markdown, code coloré).
