@@ -1,0 +1,53 @@
+#!/bin/bash
+
+# omarchy:summary=Check whether system updates are available.
+#
+# omarchy-mint — remplace bin/omarchy-update-available d'Omarchy v4.0.4.
+# L'original interroge git et pacman (Arch) : sur Mint il répond toujours « à jour », donc
+# l'icône de mises à jour de la barre (widget omarchy.system-update, qui l'appelle à
+# l'ouverture puis toutes les 6 h) ne s'affichait jamais. Ici, comme le Gestionnaire de
+# mises à jour de Mint (qui ne démarre pas dans cette session : l'autostart XDG est isolé) :
+# - la liste APT est rafraîchie par l'outil de Mint, « mintupdate-cli --refresh-cache »,
+#   qui appelle « sudo /usr/bin/mint-refresh-cache » (autorisé sans mot de passe par
+#   /etc/sudoers.d/mintupdate ; sans terminal, sudo échoue au lieu d'attendre) ; au plus
+#   une fois toutes les 2 h (OMARCHY_MINT_UPDATE_REFRESH_SECONDS), horodatage dans
+#   ~/.local/state/omarchy-mint ;
+# - les mises à jour sont celles de « mintupdate-cli list » : mêmes règles que le
+#   Gestionnaire (liste noire /etc/mintupdate.blacklist comprise).
+# Sortie : la liste et code 0 s'il y a des mises à jour, sinon un message et code 1
+# (contrat de l'original, lu par le widget et par omarchy-update-status).
+
+set -uo pipefail
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-mint"
+stamp="$state_dir/apt-refresh.stamp"
+refresh_every="${OMARCHY_MINT_UPDATE_REFRESH_SECONDS:-7200}"
+
+refresh=()
+if [[ ! -f $stamp ]] || (($(date +%s) - $(stat -c %Y "$stamp") >= refresh_every)); then
+  refresh=(--refresh-cache)
+fi
+
+if ! updates=$(timeout 600 mintupdate-cli "${refresh[@]}" list 2>/dev/null); then
+  # Rafraîchissement refusé ou en échec (verrou APT, réseau…) : liste actuelle, sans
+  # toucher l'horodatage pour réessayer au prochain passage.
+  updates=$(timeout 120 mintupdate-cli list 2>/dev/null) || updates=""
+elif ((${#refresh[@]})); then
+  mkdir -p "$state_dir" && touch "$stamp"
+fi
+
+# Flatpak : « mintupdate-cli list » ne les compte pas, alors que le Gestionnaire de mises à jour de Mint
+# les affiche (réglage show-flatpak-updates). On les ajoute, une ligne par application.
+if command -v flatpak >/dev/null 2>&1 && [[ $(gsettings get com.linuxmint.updates show-flatpak-updates 2>/dev/null) != false ]]; then
+  fp=$(timeout 60 flatpak remote-ls --updates --app --columns=name,application,version 2>/dev/null | sed 's/$/\tflatpak/' || true)
+  [[ -n $fp ]] && updates+=$'\n'"$fp"
+fi
+
+updates=$(grep -v '^[[:space:]]*$' <<<"$updates" || true)
+if [[ -n $updates ]]; then
+  printf '%s\n' "$updates"
+  exit 0
+else
+  echo "System is up to date"
+  exit 1
+fi

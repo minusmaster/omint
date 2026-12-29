@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Bienvenue dans Omint + aide-mémoire des raccourcis essentiels.
+  omint-bienvenue            ouvre la fenêtre (Super + F2, ou « Bienvenue » dans le lanceur)
+  omint-bienvenue --premier  au premier démarrage seulement (attend que la barre soit prête), marque ~/.config/omint/bienvenue-vu
+Langue : français si la session est en français, anglais sinon (OMARCHY_LANG=fr|en force)."""
+import os, subprocess, sys
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GLib
+
+GLib.set_prgname("omint-bienvenue")  # classe de fenêtre, pour la règle flottante
+FR = (os.environ.get("OMARCHY_LANG") or os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES")
+      or os.environ.get("LANGUAGE") or os.environ.get("LANG") or "en").lower().startswith("fr")
+VU = os.path.expanduser("~/.config/omint/bienvenue-vu")
+BG, FG, ACC, KEY = "#0f1f17", "#cfe8d8", "#2fe27f", "#1b3326"
+
+# (raccourci, français, anglais). Vérifiés sur les raccourcis réels d'Omarchy (hyprctl binds).
+RACCOURCIS = [
+    ("Super + Espace", "Menu Omarchy (tout y est : applications, réglages, thèmes)", "Omarchy menu (apps, settings, themes)"),
+    ("Super + Alt + Espace", "Liste des applications", "Application list"),
+    ("Super + Entrée", "Terminal", "Terminal"),
+    ("Super + Maj + B", "Navigateur", "Web browser"),
+    ("Super + Maj + F", "Gestionnaire de fichiers", "File manager"),
+    ("Super + W", "Fermer la fenêtre", "Close window"),
+    ("Super + F", "Plein écran", "Full screen"),
+    ("Super + T", "Flottante ou en mosaïque", "Floating or tiled"),
+    ("Super + 1 … 9", "Aller à l'espace de travail", "Switch workspace"),
+    ("Super + Maj + 1 … 9", "Envoyer la fenêtre sur cet espace", "Send window to that workspace"),
+    ("Super + ← ↑ → ↓", "Passer d'une fenêtre à l'autre", "Move focus between windows"),
+    ("Super + Ctrl + L", "Verrouiller la session", "Lock the session"),
+    ("Super + Ctrl + C", "Captures et enregistrement d'écran", "Screenshots and screen recording"),
+    ("Super + Ctrl + U", "Mises à jour (système et Flatpak)", "Updates (system and Flatpak)"),
+    ("Super + F1", "Clavier visuel : voir, déplacer, créer des raccourcis", "Visual keyboard: see, move, create shortcuts"),
+    ("Super + F2", "Cette fenêtre", "This window"),
+]
+ACTIONS = [
+    ("Clavier visuel", "Visual keyboard", ["omarchy-clavier"]),
+    ("Écrans", "Displays", ["omarchy-ecrans"]),
+    ("Mises à jour", "Updates", ["omarchy-update"]),
+    ("Logithèque", "Software", ["mintinstall"]),
+    ("Réseau (Wi-Fi)", "Network (Wi-Fi)", ["omarchy-shell", "shell", "toggle", "omarchy.network"]),
+]
+
+
+def t(fr, en):
+    return fr if FR else en
+
+
+class App(Gtk.Window):
+    def __init__(self):
+        super().__init__(title=t("Bienvenue dans Omint", "Welcome to Omint"))
+        css = Gtk.CssProvider()
+        css.load_from_data((f"window {{ background-color: {BG}; }} label {{ color: {FG}; }} "
+                            f"button label {{ color: #111; }} .cle {{ color: {ACC}; font-family: monospace; font-weight: bold; }}").encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.set_default_size(760, 640)
+        box = Gtk.VBox(spacing=10)
+        for m in ("start", "end", "top", "bottom"):
+            getattr(box, f"set_margin_{m}")(22)
+        self.add(box)
+        h = Gtk.Label(xalign=0)
+        h.set_markup(f'<span size="22000" weight="bold" foreground="{ACC}">{t("Bienvenue dans Omint", "Welcome to Omint")}</span>')
+        box.pack_start(h, False, False, 0)
+        p = Gtk.Label(xalign=0, wrap=True)
+        p.set_text(t("Linux Mint avec le bureau Omarchy : tout se fait au clavier. Voici l'essentiel pour démarrer ; "
+                     "cette fenêtre revient avec Super + F2.",
+                     "Linux Mint with the Omarchy desktop: everything is keyboard-driven. Here is what you need to get "
+                     "started; this window comes back with Super + F2."))
+        box.pack_start(p, False, False, 0)
+        grille = Gtk.Grid(column_spacing=18, row_spacing=5); grille.set_margin_top(8)
+        for i, (k, fr, en) in enumerate(RACCOURCIS):
+            kl = Gtk.Label(label=k if FR else k.replace("Espace", "Space").replace("Entrée", "Enter").replace("Maj", "Shift"), xalign=0)
+            kl.get_style_context().add_class("cle")
+            grille.attach(kl, 0, i, 1, 1)
+            grille.attach(Gtk.Label(label=t(fr, en), xalign=0), 1, i, 1, 1)
+        box.pack_start(grille, False, False, 0)
+        box.pack_start(Gtk.Separator(), False, False, 6)
+        box.pack_start(Gtk.Label(label=t("Pour commencer :", "To get started:"), xalign=0), False, False, 0)
+        ligne = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=5, column_spacing=6, row_spacing=6)
+        for fr, en, cmd in ACTIONS:
+            b = Gtk.Button(label=t(fr, en)); b.connect("clicked", self.lance, cmd); ligne.add(b)
+        box.pack_start(ligne, False, False, 0)
+        self.connect("key-press-event", lambda w, e: self.destroy() if e.keyval == Gdk.KEY_Escape else None)
+        self.connect("destroy", self.ferme)
+
+    def lance(self, _, cmd):
+        try:
+            subprocess.Popen(cmd, start_new_session=True)
+        except OSError as e:
+            d = Gtk.MessageDialog(transient_for=self, message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE, text=str(e))
+            d.run(); d.destroy()
+
+    def ferme(self, *_):
+        os.makedirs(os.path.dirname(VU), exist_ok=True)
+        open(VU, "w").close()
+        Gtk.main_quit()
+
+
+if "--premier" in sys.argv[1:]:
+    if os.path.exists(VU):
+        sys.exit(0)
+    import time; time.sleep(18)  # laisse la barre et le premier réglage (redémarrage du shell) se terminer
+w = App(); w.show_all()
+Gtk.main()

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Rend les applications Flatpak « système » visibles du lanceur d'Omarchy (Quickshell ne surveille pas
+# /var/lib/flatpak/exports : une appli installée après le démarrage n'y apparaissait pas).
+# Principe : un lien par .desktop dans ~/.local/share/applications (dossier surveillé), même nom donc même identifiant.
+SRC=/var/lib/flatpak/exports/share/applications
+DST="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$DST"
+for f in "$SRC"/*.desktop; do
+    [ -e "$f" ] || continue
+    b=${f##*/}
+    [ -e "$DST/$b" ] || [ -L "$DST/$b" ] || ln -s "$f" "$DST/$b"
+done
+# retire nos liens dont l'appli Flatpak a été désinstallée (seuls les liens vers $SRC sont touchés)
+for l in "$DST"/*.desktop; do
+    [ -L "$l" ] || continue
+    case "$(readlink "$l")" in "$SRC"/*) [ -e "$l" ] || rm -f "$l" ;; esac
+done

@@ -1,0 +1,9 @@
+[Unit]
+Description=Surveille les applications Flatpak installées
+
+[Path]
+PathChanged=/var/lib/flatpak/exports/share/applications
+Unit=omint-flatpak-sync.service
+
+[Install]
+WantedBy=default.target

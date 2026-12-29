@@ -1,0 +1,9 @@
+[Unit]
+Description=Ajoute les applications Flatpak au lanceur Omint
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/omint-flatpak-sync
+
+[Install]
+WantedBy=default.target

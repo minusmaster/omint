@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome and shortcuts
+Name[fr]=Bienvenue et raccourcis
+Comment=Essential Omint shortcuts and first steps
+Comment[fr]=Raccourcis essentiels d'Omint et premiers pas
+Exec=omint-bienvenue
+Icon=help-about
+Categories=System;

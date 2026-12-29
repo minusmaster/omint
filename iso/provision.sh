@@ -70,6 +70,24 @@ open(p, "w").write(s.replace(m, rec + m))
 PY
 cat "$R/iso/clavier/bindings-ajout.lua" >>"$skel/hypr-omarchy/bindings.lua"
 
+# Bienvenue + aide-mémoire (Super+F2, Super+Ctrl+U), affiché une fois au premier démarrage.
+install -m 0755 "$R/iso/bienvenue/omint-bienvenue" /usr/local/bin/omint-bienvenue
+install -D -m 0644 "$R/iso/bienvenue/omint-bienvenue.desktop" /usr/local/share/applications/omint-bienvenue.desktop
+cat "$R/iso/bienvenue/bindings-ajout.lua" >>"$skel/hypr-omarchy/bindings.lua"
+printf 'o.launch_on_start("omint-bienvenue --premier")\n' >>"$skel/hypr-omarchy/autostart.lua"
+
+# Applications Flatpak visibles du lanceur, y compris celles installées après le démarrage.
+install -m 0755 "$R/iso/flatpak/omint-flatpak-sync" /usr/local/bin/omint-flatpak-sync
+install -m 0644 "$R/iso/flatpak/omint-flatpak-sync.path" "$R/iso/flatpak/omint-flatpak-sync.service" /etc/systemd/user/
+install -d /etc/systemd/user/default.target.wants
+ln -sf ../omint-flatpak-sync.path /etc/systemd/user/default.target.wants/omint-flatpak-sync.path
+ln -sf ../omint-flatpak-sync.service /etc/systemd/user/default.target.wants/omint-flatpak-sync.service
+
+# Lanceurs et indicateur de mises à jour (Flatpak compris) : versions de iso/overlay-bin (copies de overlay/bin), même si stage/opt-omarchy est plus ancien.
+for f in omarchy-launch-nautilus omarchy-launch-nautilus-cwd omarchy-update-available; do
+  install -m 0755 "$R/iso/overlay-bin/$f" "/opt/omarchy/bin/$f"
+done
+
 # 7. Marque Omint : noms du système, installateur (écran d'accueil, couleurs, diaporama), fond d'écran.
 B=$R/iso/branding
 sed -i 's/^NAME=.*/NAME="Omint"/; s/^PRETTY_NAME=.*/PRETTY_NAME="Omint 27"/' /etc/os-release
