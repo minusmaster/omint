@@ -42,6 +42,7 @@ install -d /etc/skel/.config
 printf '[Default Applications]\ninode/directory=io.github.odysseus.Odysseus.desktop\n' >/etc/skel/.config/mimeapps.list
 install -D -m 0755 "$R/iso/scratchpad/omint-scratchpad-status" /usr/local/bin/omint-scratchpad-status
 install -D -m 0755 "$R/iso/scratchpad/omint-scratchpad-couleur" /usr/local/bin/omint-scratchpad-couleur
+install -D -m 0755 "$R/iso/scratchpad/omint-scratchpad-sortir" /usr/local/bin/omint-scratchpad-sortir
 install -d /etc/skel/.config/odysseus
 printf '{"preview_visible": true}\n' >/etc/skel/.config/odysseus/settings.json
 for p in notification-daemon dunst mako-notifier sway-notification-center; do

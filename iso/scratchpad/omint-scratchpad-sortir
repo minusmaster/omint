@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Super + Alt + S : sort la fenêtre active du scratchpad vers l'espace de travail courant.
+ws=$(hyprctl activeworkspace -j | jq -r '.id')
+win=$(hyprctl activewindow -j)
+[[ $(jq -r '.workspace.name // ""' <<<"$win") == special:* ]] || exit 0
+addr=$(jq -r '.address' <<<"$win")
+hyprctl dispatch "hl.dsp.window.move({ workspace = \"$ws\", window = \"address:$addr\", follow = false })" >/dev/null

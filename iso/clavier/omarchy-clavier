@@ -118,6 +118,10 @@ DESC_FR = {
     "Transcode": "Transcoder", "Universal copy": "Copier (universel)", "Universal cut": "Couper (universel)",
     "Universal paste": "Coller (universel)", "Volume down": "Volume -", "Volume down precise": "Volume - (précis)",
     "Volume up": "Volume +", "Volume up precise": "Volume + (précis)", "Zoom in": "Zoom avant",
+    "Send window to scratchpad": "Mettre la fenêtre dans le bloc-notes",
+    "Move window out of scratchpad": "Sortir la fenêtre du bloc-notes vers l'espace courant",
+    "Tmux keybindings": "Raccourcis tmux", "Updates": "Mises à jour (système et Flatpak)",
+    "Welcome and shortcuts": "Bienvenue et aide-mémoire",
 }
 
 
