@@ -1,0 +1,54 @@
+#!/bin/bash
+# Omint : gpu-screen-recorder n'est pas dans les dépôts d'Ubuntu. Traduit les options que lui passe
+# omarchy-capture-screenrecording vers wf-recorder. Le processus garde le nom « gpu-screen-recorder » :
+# Omarchy (script, menu, indicateur de la barre) le cherche avec pgrep et l'arrête par SIGINT.
+# shortcut: encodage logiciel (x264 ultrafast, 30 i/s), passer à h264_vaapi si la charge processeur gêne.
+set -u
+target= size= out= audio=
+while (($#)); do
+  case $1 in
+    -w) target=$2 ;;
+    -s) size=$2 ;;
+    -o) out=$2 ;;
+    -a) audio=$2 ;;
+    -k | -f | -fm | -fallback-cpu-encoding | -ac) ;;   # réglages propres à gpu-screen-recorder
+    *) echo "gpu-screen-recorder (Omint) : option inconnue $1" >&2; exit 2 ;;
+  esac
+  shift 2 || exit 2
+done
+[[ -n $out ]] || exit 2
+
+args=(-y -D -r 30 -c libx264 -p preset=ultrafast -p crf=23 -x yuv420p -f "$out")
+filter="crop=trunc(iw/2)*2:trunc(ih/2)*2"   # yuv420p exige des dimensions paires
+[[ $size =~ ^([1-9][0-9]*)x([1-9][0-9]*)$ ]] &&
+  filter="scale=${BASH_REMATCH[1]}:${BASH_REMATCH[2]}:force_original_aspect_ratio=decrease:force_divisible_by=2"
+args+=(-F "$filter")
+
+if [[ $target =~ ^([0-9]+x[0-9]+)\+(-?[0-9]+)\+(-?[0-9]+)$ ]]; then
+  args+=(-g "${BASH_REMATCH[2]},${BASH_REMATCH[3]} ${BASH_REMATCH[1]}")
+elif [[ -n $target && $target != portal ]]; then
+  args+=(-o "$target")
+else
+  echo "gpu-screen-recorder (Omint) : cible « $target » non gérée par wf-recorder" >&2; exit 2
+fi
+
+modules=()
+case $audio in
+  "") ;;
+  default_output) args+=("--audio=$(pactl get-default-sink).monitor") ;;
+  default_input) args+=("--audio=$(pactl get-default-source)") ;;
+  "default_output|default_input")
+    # wf-recorder n'enregistre qu'une source : son du bureau et micro mélangés dans une sortie virtuelle.
+    mix=omint-enregistrement-$$
+    desktop=$(pactl get-default-sink).monitor mic=$(pactl get-default-source)
+    modules+=("$(pactl load-module module-null-sink sink_name="$mix")")
+    for src in "$desktop" "$mic"; do
+      modules+=("$(pactl load-module module-loopback source="$src" sink="$mix" latency_msec=30)")
+    done
+    # exec garde le même PID : ce veilleur retire la sortie virtuelle à la fin de l'enregistrement.
+    (while kill -0 $$ 2>/dev/null; do sleep 0.5; done
+      for m in "${modules[@]}"; do [[ -n $m ]] && pactl unload-module "$m"; done) >/dev/null 2>&1 &
+    args+=("--audio=$mix.monitor") ;;
+  *) echo "gpu-screen-recorder (Omint) : source audio inconnue $audio" >&2; exit 2 ;;
+esac
+exec -a gpu-screen-recorder wf-recorder "${args[@]}"

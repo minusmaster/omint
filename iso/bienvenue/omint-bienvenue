@@ -29,6 +29,7 @@ RACCOURCIS = [
     ("Super + ← ↑ → ↓", "Passer d'une fenêtre à l'autre", "Move focus between windows"),
     ("Super + Ctrl + L", "Verrouiller la session", "Lock the session"),
     ("Super + Ctrl + C", "Captures et enregistrement d'écran", "Screenshots and screen recording"),
+    ("Super + Alt + P", "Mots de passe (Sibylle)", "Passwords (Sibylle)"),
     ("Super + Ctrl + U", "Mises à jour (système et Flatpak)", "Updates (system and Flatpak)"),
     ("Super + F1", "Clavier visuel : voir, déplacer, créer des raccourcis", "Visual keyboard: see, move, create shortcuts"),
     ("Super + F2", "Cette fenêtre", "This window"),

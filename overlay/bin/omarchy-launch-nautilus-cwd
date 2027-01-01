@@ -6,4 +6,4 @@
 # (gestionnaire de fichiers de Linux Mint) au lieu de nautilus. Même raccourci
 # (SUPER+ALT+SHIFT+F).
 
-exec setsid uwsm-app -- nemo "$(omarchy-cmd-terminal-cwd)"
+exec setsid uwsm-app -- gio open "$(omarchy-cmd-terminal-cwd)"

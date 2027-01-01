@@ -1,0 +1,10 @@
+[Unit]
+Description=Notifications des clés USB et disques (Omint)
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=XDG_CURRENT_DESKTOP=Hyprland
+
+[Service]
+ExecStart=/usr/local/bin/omint-stockage
+Restart=on-failure
+RestartSec=5

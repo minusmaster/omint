@@ -1,0 +1,3 @@
+#!/bin/sh
+# Omint : l'éditeur de captures d'Omarchy (tensaku) n'est pas dans les dépôts d'Ubuntu ; swappy le remplace.
+exec swappy -f "$1"

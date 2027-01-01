@@ -1,0 +1,3 @@
+https://github.com/ToFpon/Gnome-46-External-Storage-notification commit b5ba2f7 (MIT, projet de ToFpon)
+Modifications Omint : une seconde notification « Démonter » (les cartes d'Omarchy n'affichent pas de boutons, seul
+le clic agit) avec le résultat du démontage ; urgence normale et délai de 30 s (critique = jamais effacée sous Omarchy).

@@ -3,6 +3,7 @@
 # omarchy:summary=Launch Files
 #
 # omarchy-mint — remplace bin/omarchy-launch-nautilus d'Omarchy v4.0.4 : Linux Mint
+# Ouvre le gestionnaire de fichiers PAR DÉFAUT du système (xdg-mime), plus Nemo en dur.
 # fournit Nemo (nautilus n'est pas installé). Même raccourci (SUPER+SHIFT+F).
 
-exec setsid uwsm-app -- nemo
+exec setsid uwsm-app -- gio open "$HOME"

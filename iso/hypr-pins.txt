@@ -4,3 +4,4 @@ hyprland=0.57.2-1ppa4~1resolute1
 hyprland-guiutils=0.2.2-1ppa4~1resolute1
 hyprlock=0.9.8-1ppa2~1resolute1
 udiskie=2.6.2-1
+xdg-desktop-portal-hyprland=1.5.0-1ppa3~1resolute1

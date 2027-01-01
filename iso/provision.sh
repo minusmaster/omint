@@ -9,14 +9,25 @@ source "$R/versions.env"
 install -D -m 0644 "$R/system/systemd/user-preset/10-omarchy-mint.preset" /etc/systemd/user-preset/10-omarchy-mint.preset
 
 # 2. PPA Hyprland, puis paquets (sans recommandations : elles ajouteraient un démon de notifications concurrent).
+rm -f /etc/apt/sources.list.d/omint.sources   # rootfs déjà préparé : omint-tools la remet à l'étape 3b
 add-apt-repository -y "$HYPRLAND_PPA"
 apt-get update
-pkgs=(foot udiskie ncurses-term xdg-desktop-portal-gtk xdg-desktop-portal-wlr
+# Mises à jour (sécurité comprise) de la base. Hyprland reste aux versions épinglées ; le noyau n'est pas changé
+# (upgrade n'installe pas de nouveau paquet) : il doit rester celui de casper/vmlinuz.
+mapfile -t pins < <(sed 's/=.*//' "$R/iso/hypr-pins.txt")
+apt-mark hold "${pins[@]}"
+apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
+apt-mark unhold "${pins[@]}"
+pkgs=(foot udiskie ncurses-term xdg-desktop-portal-gtk
+  wtype hyprpicker hyprsunset wf-recorder mpv swappy tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng zbar-tools   # outils appelés par les raccourcis
   "${FRESH_APT_TOOLS[@]}" "${FRESH_APT_RUNTIME_LIBS[@]}")
 if ! apt-get install -y --no-install-recommends $(cat "$R/iso/hypr-pins.txt" | grep -v '^foot=\|^udiskie=') "${pkgs[@]}"; then
   echo "AVERTISSEMENT : versions épinglées introuvables, installation sans épinglage" >&2
-  apt-get install -y --no-install-recommends hyprland hypridle hyprlock uwsm "${pkgs[@]}"
+  apt-get install -y --no-install-recommends hyprland hypridle hyprlock uwsm xdg-desktop-portal-hyprland "${pkgs[@]}"
 fi
+# Portails : hyprland (partage d'écran, captures) puis gtk (Ouvrir / Enregistrer), selon hyprland-portals.conf ;
+# wlr ferait doublon, et n'est là que sur un rootfs déjà préparé par une ancienne version.
+apt-get purge -y xdg-desktop-portal-wlr
 
 # uwsm 0.26.4 (absent du PPA resolute ; Ubuntu n'a que la 0.25.2) : .deb vérifié de la session validée.
 echo "ed1c3828915e5423df420edd56d389a892daf3bfcd2f26e412cc8645b496570b  /tmp/uwsm.deb" | sha256sum -c -
@@ -32,22 +43,22 @@ done
 
 # 3b. Odysseus (gestionnaire de fichiers GTK4, GPL-3.0, projet de ToFpon) : installé pour tous dans /usr/local,
 # avec les paquets facultatifs dont il tire ses fonctions (archives, PDF, vidéo, recherche, photos, favoris), et par défaut.
-apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 python3-cairo python3-gi-cairo \
-  python3-mutagen python3-pygments python3-pil 7zip qpdf ghostscript ffmpeg ffmpegthumbnailer poppler-utils lbzip2 pigz ripgrep mkvtoolnix \
-  gir1.2-gexiv2-0.10 gir1.2-poppler-0.18 gir1.2-tracker-3.0
-PREFIX=/usr/local sh "$R/iso/odysseus/install.sh"
+# Tout est dans le paquet omint-tools (iso/paquet), que le dépôt APT d'Omint met ensuite à jour.
+apt-get install -y --no-install-recommends $(grep -v '^#' "$R/iso/paquet/depends")   # Odysseus vérifie GTK dès la construction
+"$R/iso/paquet/build-deb.sh" /tmp
+apt-get install -y --reinstall --no-install-recommends /tmp/omint-tools_*_all.deb
+rm -f /tmp/omint-tools_*_all.deb
 test -x /usr/local/bin/odysseus
-install -D -m 0644 "$R/iso/odysseus/LICENSE" /usr/share/doc/odysseus/LICENSE
 install -d /etc/skel/.config
 printf '[Default Applications]\ninode/directory=io.github.odysseus.Odysseus.desktop\n' >/etc/skel/.config/mimeapps.list
-install -D -m 0755 "$R/iso/scratchpad/omint-scratchpad-status" /usr/local/bin/omint-scratchpad-status
-install -D -m 0755 "$R/iso/scratchpad/omint-scratchpad-couleur" /usr/local/bin/omint-scratchpad-couleur
-install -D -m 0755 "$R/iso/scratchpad/omint-scratchpad-sortir" /usr/local/bin/omint-scratchpad-sortir
 install -d /etc/skel/.config/odysseus
 printf '{"preview_visible": true}\n' >/etc/skel/.config/odysseus/settings.json
 for p in notification-daemon dunst mako-notifier sway-notification-center; do
   ! dpkg -s "$p" >/dev/null 2>&1 || { echo "ERREUR : $p installé" >&2; exit 1; }
 done
+
+# 3c. Sibylle (mots de passe, GPL-3.0, github.com/minusmaster/Sibylle) : paquet construit par son « tools/dev.sh deb ».
+apt-get install -y --reinstall --no-install-recommends /tmp/sibylle.deb
 
 # 4. Sessions LightDM : seule « Hyprland (Omarchy) » ; session par défaut du live et de l'installation.
 install -m 0644 "$R/system/wayland-sessions/hyprland-omarchy.desktop" /usr/share/wayland-sessions/hyprland-omarchy.desktop
@@ -76,9 +87,6 @@ cp -a /opt/omarchy/config/xdg-terminal-exec/hyprland-xdg-terminals.list "$skel/h
 printf '\n-- Premier démarrage : réglages génériques et applets en français.\no.launch_on_start("/opt/omarchy/libexec/omarchy-iso-firstlogin")\n' >>"$skel/hypr-omarchy/autostart.lua"
 
 # Clavier visuel des raccourcis : script, enregistreur de raccourcis (hyprland.lua), raccourci Super+F1.
-install -m 0755 "$R/iso/clavier/omarchy-clavier" /usr/local/bin/omarchy-clavier
-install -m 0755 "$R/iso/clavier/omarchy-ecrans" /usr/local/bin/omarchy-ecrans
-install -D -m 0644 "$R/iso/clavier/omarchy-ecrans.desktop" /usr/local/share/applications/omarchy-ecrans.desktop
 python3 - "$skel/hypr-omarchy/hyprland.lua" "$R/iso/clavier/recorder.lua" <<'PY'
 import sys
 p, r = sys.argv[1:]
@@ -90,24 +98,11 @@ PY
 cat "$R/iso/clavier/bindings-ajout.lua" >>"$skel/hypr-omarchy/bindings.lua"
 
 # Bienvenue + aide-mémoire (Super+F2, Super+Ctrl+U), affiché une fois au premier démarrage.
-install -m 0755 "$R/iso/bienvenue/omint-bienvenue" /usr/local/bin/omint-bienvenue
-install -D -m 0644 "$R/iso/bienvenue/omint-bienvenue.desktop" /usr/local/share/applications/omint-bienvenue.desktop
 cat "$R/iso/bienvenue/bindings-ajout.lua" >>"$skel/hypr-omarchy/bindings.lua"
+cat "$R/iso/sibylle/bindings-ajout.lua" >>"$skel/hypr-omarchy/bindings.lua"
 cat "$R/iso/scratchpad/bindings-ajout.lua" >>"$skel/hypr-omarchy/bindings.lua"
 printf 'o.launch_on_start("omint-bienvenue --premier")\n' >>"$skel/hypr-omarchy/autostart.lua"
 printf 'o.launch_on_start("omint-scratchpad-couleur")\n' >>"$skel/hypr-omarchy/autostart.lua"
-
-# Applications Flatpak visibles du lanceur, y compris celles installées après le démarrage.
-install -m 0755 "$R/iso/flatpak/omint-flatpak-sync" /usr/local/bin/omint-flatpak-sync
-install -m 0644 "$R/iso/flatpak/omint-flatpak-sync.path" "$R/iso/flatpak/omint-flatpak-sync.service" /etc/systemd/user/
-install -d /etc/systemd/user/default.target.wants
-ln -sf ../omint-flatpak-sync.path /etc/systemd/user/default.target.wants/omint-flatpak-sync.path
-ln -sf ../omint-flatpak-sync.service /etc/systemd/user/default.target.wants/omint-flatpak-sync.service
-
-# Lanceurs et indicateur de mises à jour (Flatpak compris) : versions de iso/overlay-bin (copies de overlay/bin), même si stage/opt-omarchy est plus ancien.
-for f in omarchy-launch-nautilus omarchy-launch-nautilus-cwd omarchy-update-available; do
-  install -m 0755 "$R/iso/overlay-bin/$f" "/opt/omarchy/bin/$f"
-done
 
 # 7. Marque Omint : noms du système, installateur (écran d'accueil, couleurs, diaporama), fond d'écran.
 B=$R/iso/branding

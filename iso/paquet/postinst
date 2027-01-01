@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+S=/usr/local/share
+update-desktop-database "$S/applications" 2>/dev/null || true
+gtk-update-icon-cache -f -t "$S/icons/hicolor" 2>/dev/null || true
+# Première installation : le paquet hyprsunset se lance à chaque session et, sans réglage, teinte l'écran.
+# Omarchy le démarre lui-même quand on active l'éclairage nocturne.
+if [ -z "$2" ]; then
+    deb-systemd-helper --user disable hyprsunset.service >/dev/null 2>&1 || true
+fi

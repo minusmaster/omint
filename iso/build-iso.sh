@@ -43,10 +43,16 @@ import json, sys
 p = sys.argv[1]; c = json.load(open(p))
 for side, items in c["bar"]["layout"].items():
     c["bar"]["layout"][side] = [i for i in items if i.get("type") != "command" or i.get("id") == "scratchpad"]
+right = c["bar"]["layout"]["right"]   # bouton de Sibylle, après la zone de notification
+right.insert([i.get("id") for i in right].index("omarchy.tray") + 1, {
+    "id": "sibylle", "type": "command", "text": "\U000f030b", "fontSize": 14,
+    "tooltip": "Sibylle : mots de passe\nClic : rechercher et copier\nClic droit : dérivation rapide",
+    "onClick": "sibylle --launcher", "onRightClick": "sibylle --launcher --quick"})
 c["cloneSourceRestores"] = []
 json.dump(c, open(p, "w"), indent=2, ensure_ascii=False)
 PY
   install -m 0644 "$STAGE/debs/uwsm_0.26.4-1ppa1_all.deb" "$ROOT/tmp/uwsm.deb"
+  install -m 0644 "$STAGE"/debs/sibylle_*_amd64.deb "$ROOT/tmp/sibylle.deb"   # un seul fichier attendu
   chown -R 0:0 "$ROOT/opt/omarchy/perso"
   "$REPO/iso/chroot-mount.sh" up "$ROOT"
   chroot "$ROOT" bash /tmp/iso-src/iso/provision.sh

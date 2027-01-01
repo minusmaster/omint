@@ -36,6 +36,13 @@ elif ((${#refresh[@]})); then
   mkdir -p "$state_dir" && touch "$stamp"
 fi
 
+# Flatpak : « mintupdate-cli list » ne les compte pas, alors que le Gestionnaire de mises à jour de Mint
+# les affiche (réglage show-flatpak-updates). On les ajoute, une ligne par application.
+if command -v flatpak >/dev/null 2>&1 && [[ $(gsettings get com.linuxmint.updates show-flatpak-updates 2>/dev/null) != false ]]; then
+  fp=$(timeout 60 flatpak remote-ls --updates --app --columns=name,application,version 2>/dev/null | sed 's/$/\tflatpak/' || true)
+  [[ -n $fp ]] && updates+=$'\n'"$fp"
+fi
+
 updates=$(grep -v '^[[:space:]]*$' <<<"$updates" || true)
 if [[ -n $updates ]]; then
   printf '%s\n' "$updates"

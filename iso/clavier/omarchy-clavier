@@ -54,7 +54,7 @@ def tr(m):
 
 # Descriptions des raccourcis d'Omarchy (anglais) -> français. N = un nombre. Ce qui n'y est pas reste tel quel.
 DESC_FR = {
-    "Activity": "Activité", "Keyboard shortcuts": "Clavier des raccourcis", "Apps menu": "Menu des applications", "Background switcher": "Changer de fond d'écran",
+    "Passwords (Sibylle)": "Mots de passe (Sibylle)", "Activity": "Activité", "Keyboard shortcuts": "Clavier des raccourcis", "Apps menu": "Menu des applications", "Background switcher": "Changer de fond d'écran",
     "Bar panel N": "Panneau de la barre N", "Brightness down": "Luminosité -", "Brightness down precise": "Luminosité - (précis)",
     "Brightness maximum": "Luminosité maximale", "Brightness minimum": "Luminosité minimale", "Brightness up": "Luminosité +",
     "Brightness up precise": "Luminosité + (précis)", "Browser": "Navigateur", "Browser (private)": "Navigateur (privé)",

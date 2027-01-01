@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://omint.loisy.fr/files/apt/
+Suites: ./
+Architectures: amd64
+Signed-By: /usr/share/keyrings/omint-archive-keyring.asc
